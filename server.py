@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from core import auth, broker, indicators, quotes  # noqa: E402
+from core import auth, broker, indicators, notify, quotes, watch  # noqa: E402
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 PUBLIC = os.path.join(BASE, "public")
@@ -178,6 +178,16 @@ class Handler(BaseHTTPRequestHandler):
                 if not self._phone():
                     return self._err("未登录", 401)
                 return self._json({"ok": True, "data": broker.broker_status()})
+            if path == "/api/watch":
+                phone = self._phone()
+                if not phone:
+                    return self._err("未登录", 401)
+                return self._json({"ok": True, "data": watch.snapshot(phone)})
+            if path == "/api/notify/config":
+                phone = self._phone()
+                if not phone:
+                    return self._err("未登录", 401)
+                return self._json({"ok": True, "data": notify.public_config(phone)})
             if path.startswith("/api/"):
                 return self._err("接口不存在", 404)
             return self._static(path.lstrip("/"))
@@ -225,6 +235,44 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/api/auth/logout":
                 return self._json(auth.logout(self._token()))
+
+            if path == "/api/watch/add":
+                phone = self._phone()
+                if not phone:
+                    return self._err("登录已过期", 401)
+                pos = watch.add_position(phone, b.get("code"), b.get("shares"),
+                                         b.get("cost"), b.get("buy_date"), b.get("note"))
+                return self._json({"ok": True, "data": pos})
+
+            if path == "/api/watch/remove":
+                phone = self._phone()
+                if not phone:
+                    return self._err("登录已过期", 401)
+                return self._json({"ok": True, "data": watch.remove_position(phone, b.get("id"))})
+
+            if path == "/api/watch/close":
+                phone = self._phone()
+                if not phone:
+                    return self._err("登录已过期", 401)
+                return self._json({"ok": True, "data": watch.close_position(phone, b.get("id"), b.get("price"))})
+
+            if path == "/api/watch/capital":
+                phone = self._phone()
+                if not phone:
+                    return self._err("登录已过期", 401)
+                return self._json({"ok": True, "data": watch.set_capital(phone, b.get("capital"))})
+
+            if path == "/api/notify/config":
+                phone = self._phone()
+                if not phone:
+                    return self._err("登录已过期", 401)
+                return self._json({"ok": True, "data": notify.save_config(phone, b)})
+
+            if path == "/api/notify/test":
+                phone = self._phone()
+                if not phone:
+                    return self._err("登录已过期", 401)
+                return self._json({"ok": True, "data": notify.test(phone)})
 
             if path == "/api/broker/connect":
                 if not self._phone():
@@ -278,12 +326,14 @@ def main():
     ap.add_argument("--host", default=os.getenv("HOST", "127.0.0.1"))
     a = ap.parse_args()
     srv = ThreadingHTTPServer((a.host, a.port), Handler)
+    watch.start()
     st = broker.broker_status()
     trade_mode = "本地模拟撮合(paper)" if st["mode"] == "paper" else "券商实盘(%s)" % st["mode"]
     print("=" * 62)
     print("  复利引擎 Quant Compound Engine · 本地服务已启动")
     print("  地址: http://%s:%d" % (a.host, a.port))
     print("  模式: 行情=腾讯财经L1延时 | 交易=%s | 登录=手机号+人脸" % trade_mode)
+    print("  盯盘: 交易时段每 %d 秒刷新持仓，触发止损/止盈即推送微信（WATCH_POLL 可改）" % watch.CFG["poll"])
     if st["mode"] != "paper":
         print("  实盘: LIVE_TRADING=%s 已连接=%s %s"
               % (os.getenv("LIVE_TRADING", "0"), st["connected"], st["error"] or ""))

@@ -334,6 +334,45 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
     <div class="stat-row" id="orderStats"></div>
   </section>
 
+  <!-- WATCH -->
+  <section>
+    <div class="sec-hd"><h2>短线持仓监控 · 每分钟盯盘</h2><p id="wMeta">读取中…</p></div>
+    <div class="panel" style="margin-bottom:13px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <span class="chip">总资金 <b class="num" id="wCap">—</b></span>
+        <input class="inp" id="wCapIn" type="number" step="10000" min="0" style="width:110px;padding:6px 9px" placeholder="总资金">
+        <button class="btn ghost" id="wCapSave" style="padding:5px 10px">保存本金</button>
+        <span class="chip">持仓市值 <b class="num" id="wMv">—</b></span>
+        <span class="chip">浮动盈亏 <b class="num" id="wPnl">—</b></span>
+        <span class="chip" id="wNotify">推送未配置</span>
+        <button class="btn ghost" id="wNotifyBtn" style="padding:5px 10px">推送设置</button>
+        <button class="btn ghost" id="wTestBtn" style="padding:5px 10px">测试推送</button>
+      </div>
+      <div id="wNotifyBox" style="display:none;margin-top:11px;padding-top:11px;border-top:1px dashed var(--line)">
+        <div style="font-size:11.5px;color:var(--txt3);line-height:1.8;margin-bottom:8px">
+          三个通道任填一个即可。密钥只存本机 <b>data/notify.json</b>，不会上传。
+          Server酱：<b>sct.ftqq.com</b> 微信扫码登录拿 SendKey；PushPlus：<b>pushplus.plus</b> 拿 token。
+        </div>
+        <input class="inp" id="wSc" style="margin-bottom:7px" placeholder="Server酱 SendKey（SCT 开头）">
+        <input class="inp" id="wPp" style="margin-bottom:7px" placeholder="PushPlus token">
+        <input class="inp" id="wWc" style="margin-bottom:7px" placeholder="企业微信群机器人 webhook 或 key（可选）">
+        <button class="btn" id="wSave" style="padding:6px 12px">保存并测试</button>
+      </div>
+      <div id="wRules" style="font-size:11px;color:var(--txt3);line-height:1.9;margin-top:10px"></div>
+    </div>
+    <div class="tbl-wrap" style="margin-bottom:13px">
+      <table id="wTbl" style="min-width:920px">
+        <thead><tr><th>标的</th><th>股数</th><th>成本</th><th>现价</th><th>盈亏</th>
+          <th>止损线</th><th>目标 1R / 2R</th><th>持有</th><th>信号</th><th>操作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="panel">
+      <div style="font-size:13px;font-weight:650;margin-bottom:8px">提醒时间线（触发即推送微信）</div>
+      <div id="wAlerts" style="max-height:320px;overflow:auto;font-size:12px"></div>
+    </div>
+  </section>
+
   <!-- POSITIONS -->
   <section>
     <div class="sec-hd"><h2>我的持仓与委托</h2><p>T+1 · 佣金万2.5最低5元 · 交易通道见下方</p>
@@ -356,7 +395,7 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 
   <!-- BROKER / 实盘通道 -->
   <section>
-    <div class="sec-hd"><h2>交易通道 · 券商实盘接入</h2><p id="brokerMode">检查中…</p></div>
+    <div class="sec-hd"><h2>交易通道（可选）· 模拟撮合 / 券商实盘</h2><p id="brokerMode">检查中…</p></div>
     <div class="panel">
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
         <button class="btn ghost" id="btnBrokerRefresh">重新自检</button>
@@ -627,7 +666,8 @@ function renderOrder(rows, invest, riskSum) {
       <td class="num" style="color:${UP}">${fmt(pl.target)}</td>
       <td class="num">${fmt(pl.rr)} : 1</td>
       <td class="num" style="color:${DOWN}">−${money(r.risk)}</td>
-      <td><button class="btn buy" style="padding:5px 11px;font-size:11.5px" data-trade="${s.code}">买入</button></td>
+      <td><button class="btn buy" style="padding:5px 11px;font-size:11.5px" data-trade="${s.code}">买入</button>
+        <button class="btn ghost" style="padding:5px 9px;font-size:11.5px;margin-left:5px" data-watch="${s.code}">登记买入</button></td>
     </tr>`;
   }).join('');
   $('#order tbody').querySelectorAll('tr').forEach(tr => tr.onclick = e => {
@@ -637,6 +677,11 @@ function renderOrder(rows, invest, riskSum) {
   $('#order tbody').querySelectorAll('[data-trade]').forEach(b => b.onclick = e => {
     e.stopPropagation();
     openTrade(b.dataset.trade, 'buy');
+  });
+  $('#order tbody').querySelectorAll('[data-watch]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const r = rows.find(x => x.s.code === b.dataset.watch);
+    addWatch(b.dataset.watch, r ? r.shares : 100, r ? r.s.last.close : 0);
   });
   $('#order tfoot').innerHTML = `<tr style="font-weight:650;background:rgba(76,141,255,.05)">
     <td>合计</td><td style="color:var(--txt3);font-weight:400">保留现金</td><td class="num">—</td>
@@ -1107,6 +1152,130 @@ document.querySelectorAll('#matrix th').forEach(th => th.onclick = () => {
 
 window.addEventListener('resize', () => { chart && chart.resize(); radar && radar.resize(); chart2 && chart2.resize(); });
 
+/* ---------- 短线持仓监控 ---------- */
+async function loadWatch() {
+  try {
+    state.watch = await api('/api/watch');
+    renderWatch();
+  } catch (e) { /* 未登录已统一处理 */ }
+}
+
+function renderWatch() {
+  const w = state.watch;
+  if (!w) return;
+  const m = w.meta || {}, pos = w.positions || [];
+  $('#wCap').textContent = money(w.capital);
+  if (document.activeElement !== $('#wCapIn')) $('#wCapIn').value = Math.round(w.capital || 0);
+  $('#wMv').textContent = money(w.market_value);
+  $('#wPnl').innerHTML = `<span style="color:${colorOf(w.pnl)}">${w.pnl > 0 ? '+' : ''}${fmt(w.pnl, 0)}（${pct(w.pnl_pct)}）</span>`;
+  $('#wMeta').textContent = (m.trading ? '交易时段 · ' : '非交易时段 · ') +
+    '每 ' + (m.trading ? m.poll : m.poll_idle) + ' 秒刷新' + (m.last_tick ? ' · 最近 ' + m.last_tick.slice(11) : '');
+  const nf = w.notify || {};
+  $('#wNotify').innerHTML = nf.enabled
+    ? '微信推送 <b style="color:#4bdca9">已配置</b>'
+    : '微信推送 <b style="color:#f0c95b">未配置</b>';
+  $('#wRules').innerHTML = (m.rules || []).map(r => {
+    const c = r.level === 'urgent' ? '#ff8494' : r.level === 'warn' ? '#f0c95b' : '#8b9bb4';
+    const t = r.level === 'urgent' ? '紧急' : r.level === 'warn' ? '预警' : '提示';
+    return `<span style="margin-right:16px;white-space:nowrap">· <b style="color:${c}">${t}</b> ${r.formula} → ${r.action}</span>`;
+  }).join('');
+
+  $('#wTbl tbody').innerHTML = pos.length ? pos.map(p => {
+    const sg = p.signal;
+    const sc = sg ? (sg.level === 'urgent' ? '#f6465d' : sg.level === 'warn' ? '#f0b90b' : '#8b9bb4') : '';
+    return `<tr>
+      <td><b>${p.name}</b> <span class="num" style="color:var(--txt3);font-size:10.5px">${p.code}</span></td>
+      <td class="num">${p.shares}</td>
+      <td class="num">${fmt(p.cost, 3)}</td>
+      <td class="num">${fmt(p.price, 3)}<div style="font-size:10px;color:${colorOf(p.change_pct)}">${pct(p.change_pct)}</div></td>
+      <td class="num" style="color:${colorOf(p.pnl)}">${p.pnl > 0 ? '+' : ''}${fmt(p.pnl, 0)}<div style="font-size:10px">${pct(p.pnl_pct)}</div></td>
+      <td class="num" style="color:${DOWN}">${fmt(p.sl, 3)}<div style="font-size:10px;color:var(--txt3)">距 ${fmt(p.to_sl_pct)}%</div></td>
+      <td class="num" style="color:${UP}">${fmt(p.tp1, 3)}<span style="color:var(--txt3)"> / </span>${fmt(p.tp2, 3)}</td>
+      <td class="num">${p.days} 天</td>
+      <td style="font-size:11px;color:${sc || 'var(--txt3)'};max-width:220px">${sg ? sg.text : '正常持有'}</td>
+      <td style="white-space:nowrap">
+        <button class="btn ghost" data-wclose="${p.id}" style="padding:4px 8px;font-size:11px">卖出登记</button>
+        <button class="btn ghost" data-wdel="${p.id}" style="padding:4px 8px;font-size:11px">删除</button></td>
+    </tr>`;
+  }).join('') : `<tr><td colspan="10" style="text-align:center;color:var(--txt3);padding:24px;line-height:1.9">
+      还没有登记持仓。<br>在上方「组合执行单」点「登记买入」，填入你在券商的实际成交价与股数，系统即开始每分钟盯盘。</td></tr>`;
+
+  $('#wTbl tbody').querySelectorAll('[data-wclose]').forEach(b => b.onclick = async () => {
+    const p = pos.find(x => x.id === b.dataset.wclose);
+    const v = prompt('卖出登记 · ' + (p ? p.name : '') + '\n请输入实际卖出价（元）', p ? fmt(p.price, 3) : '');
+    if (v === null) return;
+    try {
+      await api('/api/watch/close', { body: { id: b.dataset.wclose, price: parseFloat(v) || 0 } });
+      toast('已登记卖出', 'ok');
+      await loadWatch();
+    } catch (e) { toast(e.message, 'err'); }
+  });
+  $('#wTbl tbody').querySelectorAll('[data-wdel]').forEach(b => b.onclick = async () => {
+    if (!confirm('删除这条持仓记录？已发生的提醒会保留。')) return;
+    try {
+      await api('/api/watch/remove', { body: { id: b.dataset.wdel } });
+      await loadWatch();
+    } catch (e) { toast(e.message, 'err'); }
+  });
+
+  const al = w.alerts || [];
+  $('#wAlerts').innerHTML = al.length ? al.map(a => {
+    const c = a.level === 'urgent' ? '#f6465d' : a.level === 'warn' ? '#f0b90b' : '#8b9bb4';
+    const t = a.level === 'urgent' ? '紧急' : a.level === 'warn' ? '预警' : '提示';
+    return `<div style="display:flex;gap:9px;padding:7px 0;border-bottom:1px dashed var(--line);align-items:baseline">
+      <span style="flex:0 0 30px;font-weight:700;color:${c}">${t}</span>
+      <span class="num" style="flex:0 0 128px;color:var(--txt3)">${a.time.slice(5)}</span>
+      <b style="flex:0 0 116px">${a.name}</b>
+      <span style="color:var(--txt2)">${a.text}</span>
+      <span style="margin-left:auto;flex:0 0 auto;font-size:10.5px;color:${a.pushed ? '#4bdca9' : 'var(--txt3)'}">${a.pushed ? '已推送' : '未推送'}</span>
+    </div>`;
+  }).join('') : '<div style="color:var(--txt3);padding:16px">还没有提醒。价格触发止损/止盈线后，这里会出现记录，同时推送到微信。</div>';
+}
+
+async function addWatch(code, shares, price) {
+  const c = prompt('登记买入 · ' + code + '\n请输入你的实际成交价（元）', fmt(price, 3));
+  if (c === null) return;
+  const s = prompt('登记买入 · ' + code + '\n请输入成交股数', String(shares || 100));
+  if (s === null) return;
+  try {
+    await api('/api/watch/add', { body: { code, cost: parseFloat(c), shares: parseInt(s, 10) } });
+    toast('已登记，开始每分钟盯盘', 'ok');
+    await loadWatch();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function saveNotify() {
+  const body = { serverchan: $('#wSc').value, pushplus: $('#wPp').value, wecom: $('#wWc').value };
+  try {
+    await api('/api/notify/config', { body });
+    toast('推送配置已保存', 'ok');
+    await loadWatch();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+/* 短线监控按钮 */
+$('#wCapSave').onclick = async () => {
+  try {
+    await api('/api/watch/capital', { body: { capital: parseFloat($('#wCapIn').value) || 0 } });
+    toast('总资金已保存', 'ok');
+    await loadWatch(); renderAll();
+  } catch (e) { toast(e.message, 'err'); }
+};
+$('#wNotifyBtn').onclick = () => {
+  const box = $('#wNotifyBox');
+  box.style.display = box.style.display === 'none' ? 'block' : 'none';
+};
+$('#wSave').onclick = saveNotify;
+$('#wTestBtn').onclick = async () => {
+  try {
+    const r = await api('/api/notify/test', { body: {} });
+    const okCh = (r.results || []).filter(x => x.ok).map(x => x.channel).join(', ');
+    if (r.sent) toast('测试推送已发出（' + okCh + '），请查看微信', 'ok');
+    else if (!r.configured) toast('还没配置推送通道', 'err');
+    else toast('推送失败：' + (((r.results || [])[0] || {}).detail || ''), 'err');
+  } catch (e) { toast(e.message, 'err'); }
+};
+
 /* 券商实盘通道按钮 */
 $('#btnBrokerRefresh').onclick = loadBroker;
 $('#btnBrokerConnect').onclick = async () => {
@@ -1130,7 +1299,9 @@ $('#btnBrokerDisconnect').onclick = async () => {
   await loadMe();
   await loadAccount();
   await loadBroker();
+  await loadWatch();
   await loadPool(true);
+  setInterval(loadWatch, 30000);
   setInterval(() => {
     const d = new Date();
     $('#clock').textContent = d.toTimeString().slice(0, 8);
