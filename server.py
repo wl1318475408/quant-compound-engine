@@ -174,10 +174,6 @@ class Handler(BaseHTTPRequestHandler):
                 if not phone:
                     return self._err("未登录", 401)
                 return self._json({"ok": True, "data": broker.snapshot(phone)})
-            if path == "/api/broker/status":
-                if not self._phone():
-                    return self._err("未登录", 401)
-                return self._json({"ok": True, "data": broker.broker_status()})
             if path == "/api/watch":
                 phone = self._phone()
                 if not phone:
@@ -192,8 +188,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err("接口不存在", 404)
             return self._static(path.lstrip("/"))
         except ValueError as e:
-            self._err(e, 400)
-        except broker.BrokerError as e:
             self._err(e, 400)
         except Exception as e:
             traceback.print_exc()
@@ -274,16 +268,6 @@ class Handler(BaseHTTPRequestHandler):
                     return self._err("登录已过期", 401)
                 return self._json({"ok": True, "data": notify.test(phone)})
 
-            if path == "/api/broker/connect":
-                if not self._phone():
-                    return self._err("登录已过期，请重新登录", 401)
-                return self._json({"ok": True, "data": broker.connect_broker()})
-
-            if path == "/api/broker/disconnect":
-                if not self._phone():
-                    return self._err("登录已过期，请重新登录", 401)
-                return self._json({"ok": True, "data": broker.disconnect_broker()})
-
             if path == "/api/order":
                 phone = self._phone()
                 if not phone:
@@ -297,8 +281,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err("接口不存在", 404)
             return self._err("不支持的请求", 404)
         except ValueError as e:
-            self._err(e, 400)
-        except broker.BrokerError as e:
             self._err(e, 400)
         except Exception as e:
             traceback.print_exc()
@@ -327,17 +309,12 @@ def main():
     a = ap.parse_args()
     srv = ThreadingHTTPServer((a.host, a.port), Handler)
     watch.start()
-    st = broker.broker_status()
-    trade_mode = "本地模拟撮合(paper)" if st["mode"] == "paper" else "券商实盘(%s)" % st["mode"]
     print("=" * 62)
     print("  复利引擎 Quant Compound Engine · 本地服务已启动")
     print("  地址: http://%s:%d" % (a.host, a.port))
-    print("  模式: 行情=腾讯财经L1延时 | 交易=%s | 登录=手机号+人脸" % trade_mode)
+    print("  模式: 行情=腾讯财经L1延时 | 交易=平台内模拟撮合 | 登录=手机号+人脸")
     print("  盯盘: 交易时段每 %d 秒刷新持仓，触发止损/止盈即推送微信（WATCH_POLL 可改）" % watch.CFG["poll"])
-    if st["mode"] != "paper":
-        print("  实盘: LIVE_TRADING=%s 已连接=%s %s"
-              % (os.getenv("LIVE_TRADING", "0"), st["connected"], st["error"] or ""))
-    print("  可用环境变量: DEV_MODE=1 PORT HOST BROKER=paper|qmt|http LIVE_TRADING=0|1")
+    print("  可用环境变量: DEV_MODE=1 PORT HOST DATA_DIR WATCH_POLL")
     print("=" * 62)
     try:
         srv.serve_forever()

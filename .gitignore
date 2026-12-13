@@ -4,8 +4,6 @@ data/*.tmp
 
 # 环境变量与密钥
 .env
-# QMT 实盘配置（含资金账号，本地私有）
-qmt.config.json
 
 # Python
 __pycache__/

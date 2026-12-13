@@ -375,7 +375,7 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 
   <!-- POSITIONS -->
   <section>
-    <div class="sec-hd"><h2>我的持仓与委托</h2><p>T+1 · 佣金万2.5最低5元 · 交易通道见下方</p>
+    <div class="sec-hd"><h2>我的持仓与委托</h2><p>平台内模拟账户 · T+1 · 佣金万2.5最低5元</p>
       <button class="btn ghost" id="btnSellAllHint" style="margin-left:auto">账户概览</button></div>
     <div class="two">
       <div class="tbl-wrap">
@@ -389,26 +389,6 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
           <thead><tr><th>时间</th><th>标的</th><th>方向</th><th>股数</th><th>成交价</th><th>金额</th><th>状态</th></tr></thead>
           <tbody></tbody>
         </table>
-      </div>
-    </div>
-  </section>
-
-  <!-- BROKER / 实盘通道 -->
-  <section>
-    <div class="sec-hd"><h2>交易通道（可选）· 模拟撮合 / 券商实盘</h2><p id="brokerMode">检查中…</p></div>
-    <div class="panel">
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
-        <button class="btn ghost" id="btnBrokerRefresh">重新自检</button>
-        <button class="btn" id="btnBrokerConnect">连接券商</button>
-        <button class="btn ghost" id="btnBrokerDisconnect">断开</button>
-        <span id="brokerMsg" style="font-size:12px;color:var(--txt3);margin-left:auto"></span>
-      </div>
-      <div id="brokerChecks" style="font-size:12px"></div>
-      <div id="brokerLimits" style="font-size:11px;color:var(--txt3);margin-top:9px;line-height:1.8"></div>
-      <div style="font-size:11px;color:var(--txt3);margin-top:9px;line-height:1.85">
-        实盘需同时具备：券商程序化交易权限 · 券商客户端在线登录 · 资金账号 · 本机 SDK（QMT 为 xtquant）。<br>
-        在 <b>.env</b> 配置 BROKER=qmt · LIVE_TRADING=1 · QMT_PATH · QMT_ACCOUNT_ID，重启服务后点「连接券商」。<br>
-        实盘连接失败会直接报错，<b>绝不静默回落到模拟撮合</b>。
       </div>
     </div>
   </section>
@@ -442,7 +422,7 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
     <p>
       1）本平台结论基于历史日K线技术统计，技术指标不具备预测能力。<br>
       2）月化 1%、年化 12.68% 是目标而非承诺；实现该目标须承担 20%~30% 年化波动与 15% 以上阶段性回撤。<br>
-      3）交易通道：默认<b>本地模拟撮合（纸面交易）</b>，不产生真实委托；只有配置 BROKER=qmt/http 且 LIVE_TRADING=1 并成功连接券商柜台后，委托才会真正报送。实盘须自行完成券商程序化交易权限开通与报备。<br>
+      3）「买入」是<b>平台内模拟交易</b>，不产生真实委托；你在券商实际买入后，请用「登记买入」记录，平台据此盯盘提醒。<br>
       4）行情来自公开 Level-1 延时接口，非 Level-2。本平台不构成投资建议，据此操作风险自担。
     </p>
   </div>
@@ -457,7 +437,7 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 <div class="drawer" id="drawer">
   <div class="dr-hd">
     <b>交易</b>
-    <span class="mode-badge" id="modeBadge">模拟撮合 · 未连接券商</span>
+    <span class="mode-badge" id="modeBadge">模拟撮合 · 不产生真实委托</span>
     <button class="dr-close" id="drClose">×</button>
   </div>
   <div class="dr-body">
@@ -478,7 +458,7 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
     <button class="btn buy" id="tSubmit" style="width:100%;padding:12px">确认买入</button>
     <div style="font-size:10.5px;color:var(--txt3);margin-top:10px;line-height:1.7">
       下单需人脸二次确认，票据 120 秒有效且一次性使用。<br>
-      <span id="drModeHint">当前为纸面交易：成交价取最新价，不产生真实资金与券商委托。</span>
+      <span id="drModeHint">当前为平台内模拟交易：成交价取最新价，不产生真实资金与委托。真实买卖请在券商 App 操作后到「短线持仓监控」登记。</span>
     </div>
   </div>
 </div>
@@ -1060,52 +1040,13 @@ async function loadAccount() {
   try {
     const acc = await api('/api/account');
     state.acc = acc;
-    const live = acc && acc.mode === 'live';
     const badge = $('#modeBadge');
-    if (live) {
-      badge.textContent = acc.connected ? '券商实盘 · ' + (acc.channel || 'qmt') : '实盘未连接';
-      badge.style.background = acc.connected ? 'rgba(14,203,129,.12)' : 'rgba(246,70,93,.12)';
-      badge.style.borderColor = acc.connected ? 'rgba(14,203,129,.32)' : 'rgba(246,70,93,.32)';
-      badge.style.color = acc.connected ? '#4bdca9' : '#ff8494';
-      $('#drModeHint').textContent = acc.connected
-        ? '实盘通道已连接：委托将报送至券商柜台，成交与否以券商回报为准。'
-        : '实盘通道未连接：' + (acc.error || '请先连接券商');
-    } else {
-      badge.textContent = '模拟撮合 · 未连接券商';
-      badge.style.background = 'rgba(240,185,11,.12)';
-      badge.style.borderColor = 'rgba(240,185,11,.3)';
-      badge.style.color = '#f0c95b';
-      $('#drModeHint').textContent = '当前为纸面交易：成交价取最新价，不产生真实资金与券商委托。';
-    }
-    if (acc && acc.mode === 'live' && !acc.connected && acc.error) toast(acc.error, 'err');
+    badge.textContent = '模拟撮合 · 不产生真实委托';
+    badge.style.background = 'rgba(240,185,11,.12)';
+    badge.style.borderColor = 'rgba(240,185,11,.3)';
+    badge.style.color = '#f0c95b';
+    $('#drModeHint').textContent = '当前为平台内模拟交易：成交价取最新价，不产生真实资金与委托。真实买卖请在券商 App 手动操作后到「短线持仓监控」登记。';
   } catch (e) { toast(e.message, 'err'); }
-}
-
-/* ---------- 券商实盘通道 ---------- */
-async function loadBroker() {
-  try {
-    const st = await api('/api/broker/status');
-    state.broker = st;
-    $('#brokerMode').textContent = st.mode === 'paper'
-      ? '模拟撮合（paper）'
-      : (st.channel || st.mode) + (st.connected ? ' · 已连接' : ' · 未连接');
-    $('#brokerChecks').innerHTML = (st.checks || []).map(c =>
-      `<div style="display:flex;gap:9px;padding:6px 0;border-bottom:1px dashed var(--line)">
-        <span style="flex:0 0 auto;color:${c.ok ? DOWN : UP}">${c.ok ? '✓' : '✗'}</span>
-        <b style="flex:0 0 118px;font-weight:600">${c.item}</b>
-        <span style="color:var(--txt2)">${c.detail || ''}</span>
-      </div>`).join('');
-    const lim = st.limits || {};
-    $('#brokerLimits').textContent = Object.keys(lim).length
-      ? '风控闸门：' + Object.keys(lim).map(k => k + ' ' + (Array.isArray(lim[k]) ? lim[k].join('/') : lim[k])).join(' · ')
-      : '';
-    const msg = $('#brokerMsg');
-    msg.textContent = st.error || (st.mode === 'paper' ? '当前为模拟撮合，实盘通道未启用'
-      : (st.live_enabled ? '实盘通道已开启' : '实盘通道未启用（LIVE_TRADING≠1）'));
-    msg.style.color = st.error ? 'var(--up)' : 'var(--txt3)';
-  } catch (e) {
-    $('#brokerMsg').textContent = e.message;
-  }
 }
 
 async function loadMe() {
@@ -1276,29 +1217,11 @@ $('#wTestBtn').onclick = async () => {
   } catch (e) { toast(e.message, 'err'); }
 };
 
-/* 券商实盘通道按钮 */
-$('#btnBrokerRefresh').onclick = loadBroker;
-$('#btnBrokerConnect').onclick = async () => {
-  try {
-    await api('/api/broker/connect', { body: {} });
-    toast('券商柜台连接成功', 'ok');
-    await loadBroker(); await loadAccount(); renderAll();
-  } catch (e) { toast(e.message, 'err'); loadBroker(); }
-};
-$('#btnBrokerDisconnect').onclick = async () => {
-  try {
-    await api('/api/broker/disconnect', { body: {} });
-    toast('已断开券商连接', 'ok');
-    await loadBroker(); await loadAccount(); renderAll();
-  } catch (e) { toast(e.message, 'err'); }
-};
-
 (async function init() {
   const savedTgt = localStorage.getItem('qc_tgt');
   if (savedTgt) { state.tgt = +savedTgt; $('#inTgt').value = state.tgt; }
   await loadMe();
   await loadAccount();
-  await loadBroker();
   await loadWatch();
   await loadPool(true);
   setInterval(loadWatch, 30000);
