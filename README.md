@@ -45,12 +45,14 @@ quant-compound-engine/
 │   ├── quotes.py          # 实时快照 + 前复权日K（腾讯为主，新浪兜底，带缓存）
 │   ├── indicators.py      # MA/MACD/RSI/KDJ/ATR/BOLL + 五因子评分 + 信号识别
 │   ├── auth.py            # 手机验证码 + 人脸模板比对 + 会话/交易票据
-│   ├── broker.py          # 交易网关：模拟撮合 + 券商实盘适配骨架
+│   ├── broker.py          # 交易网关：模拟撮合 / 实盘分流（账户快照、下单、状态）
+│   ├── broker_live.py     # 实盘层：QMT(xtquant) + 券商 HTTP 网关 + RiskGuard 风控闸门
 │   └── store.py           # JSON 文件存储（原子写 + 进程锁）
 ├── public/
 │   ├── login.html         # 登录页（手机号 / 人脸）
-│   └── index.html         # 交易台（K线 / 评分 / 执行单 / 下单）
+│   └── index.html         # 交易台（K线 / 评分 / 执行单 / 下单 / 实盘通道面板）
 ├── tools/selftest.py      # 行情与评分链路自检
+├── tools/live_check.py    # 实盘通道体检（打印自检表 + 风控阈值）
 ├── data/                  # 运行时数据（账号、持仓、委托），已在 .gitignore 中
 ├── .env.example
 └── start.bat
@@ -95,35 +97,71 @@ quant-compound-engine/
 
 ---
 
-## 五、交易功能（必读）
+## 五、交易通道：模拟撮合 / 券商实盘
 
-当前实现是**本地模拟撮合（纸面交易）**，规则向 A 股看齐：
+平台有两条互斥的交易通道，由 `BROKER` 决定，**不会静默切换**：
 
-- T+1：当日买入次日才可卖；
-- 买入必须 100 股整数倍；
-- 涨停价之上不允许买入；
-- 费用：佣金万 2.5（最低 5 元）+ 过户费 0.001% + 卖出印花税 0.05%；
-- 风控：单票市值不超过总资产 35%；
-- 下单需**人脸二次确认**，签发的交易票据 120 秒有效且一次性。
+| 通道 | 开启条件 | 行为 |
+|---|---|---|
+| `paper`（默认） | 无需配置 | 本地模拟撮合：T+1、100 股整手、涨停不可买、佣金万 2.5（最低 5 元）+ 过户费 0.001% + 卖出印花税 0.05%、单票 ≤35% |
+| `qmt` | `BROKER=qmt` + `LIVE_TRADING=1` + `QMT_PATH` + `QMT_ACCOUNT_ID` | 通过 `xtquant.xttrader` 把委托报到券商柜台，账户/持仓/委托全部读券商真实数据 |
+| `http` | `BROKER=http` + `BROKER_GATEWAY` + `BROKER_GATEWAY_KEY/SECRET` + `BROKER_ACCOUNT_ID` | 走自建/券商 REST 网关（HMAC-SHA256 签名） |
 
-### 为什么不能直接下真实单？
+两条通道共用同一套下单入口：**下单需人脸（或短信）二次确认 → 核销一次性票据 → 风控闸门 → 发单**。
+
+### 5.1 实盘前置条件（缺一不可）
+
+1. **券商程序化交易权限**：多数券商需临柜或线上单独申请「量化交易 / 程序化交易」，签署风险揭示书并完成交易所报备（部分券商有资金门槛）；
+2. **券商客户端在线**：QMT 需要券商版 mini 客户端保持登录（`QMT_PATH` 指向其 `userdata_mini` 目录）；
+3. **资金账号**：券商给你的 `QMT_ACCOUNT_ID`；
+4. **本机 SDK**：`pip install xtquant`（QMT 提供，建议 Python 3.8~3.11）。
+
+以上四项缺一项都连不上。本机若未完成，页面「交易通道」面板会逐项标红，`connect` 会直接报错——**不会假装连上**。
+
+### 5.2 开启步骤
+
+```bash
+# 1. 装 SDK（券商 QMT 安装包内一般自带 xtquant 或提供 whl）
+pip install xtquant
+
+# 2. 配置环境变量（或复制 .env.example 为 .env）
+set BROKER=qmt
+set LIVE_TRADING=1
+set QMT_PATH=C:\国金QMT\userdata_mini
+set QMT_ACCOUNT_ID=你的资金账号
+
+# 3. 体检（不连接、不下单，只打印各项状态）
+python tools/live_check.py
+
+# 4. 启动后登录网页 → 交易通道面板 → 「连接券商」
+python server.py
+```
+
+### 5.3 强制风控闸门 RiskGuard
+
+实盘下单在发到券商**之前**必须全部通过，阈值可用环境变量收紧，但不能关闭：
+
+| 项 | 默认 | 变量 |
+|---|---|---|
+| 单笔金额上限 | 20000 元 | `MAX_ORDER_AMOUNT` |
+| 单日买入上限 | 50000 元 | `MAX_DAILY_BUY` |
+| 单日委托笔数 | 20 笔 | `MAX_DAILY_ORDERS` |
+| 委托价偏离最新价 | 3% | `MAX_PRICE_DEVIATION` |
+| 单票集中度 | 35% | `MAX_POSITION_RATIO` |
+| 标的白名单 | 不限 | `TRADE_WHITELIST` |
+| 交易时段 | 9:30–11:30 / 13:00–15:00 | 硬编码 |
+| 同标的防重复 | 3 秒 | 硬编码 |
+
+### 5.4 为什么不能"直连券商公开接口"
 
 A 股个人无法通过公开 HTTP 接口下真实委托，必须经过券商柜台。合规路径只有三条：
 
-1. **券商量化终端**：华泰 MATIC、国金/迅投 QMT、Ptrade、中泰 XTP —— 需临柜开通「程序化交易」权限；
+1. **券商量化终端**：华泰 MATIC、国金/迅投 QMT、Ptrade、中泰 XTP —— 需开通「程序化交易」权限；
 2. **券商开放 API**：华鑫奇点、中金 WealthOS 等 —— 需签协议、拿 AppID/密钥、完成穿透式监管报备；
-3. **人工下单**：平台导出委托单，你在券商 App 执行。
-
-因此 `core/broker.py` 里给了 `BrokerAdapter` 接口和 `QmtAdapter` 骨架，
-把券商环境配好后（`QMT_PATH` + `QMT_ACCOUNT_ID`），实现 `place_order()` 即可切换实盘：
-
-```env
-BROKER=qmt
-QMT_PATH=C:\国金QMT\userdata_mini
-QMT_ACCOUNT_ID=你的资金账号
-```
+3. **人工下单**：平台给出委托清单，你在券商 App 执行。
 
 **在没有券商授权的情况下，任何声称"能直接下真实单"的代码都是假的。**
+本项目同理：配置不全时它只会如实报错，不会伪造成交。
 
 ---
 
@@ -148,17 +186,27 @@ QMT_ACCOUNT_ID=你的资金账号
 | `PORT` | 3000 | 监听端口 |
 | `HOST` | 127.0.0.1 | 监听地址，局域网访问改 `0.0.0.0` |
 | `DEV_MODE` | 1 | 1=验证码回显（仅本地开发）；0=必须接短信服务商 |
-| `BROKER` | paper | paper=模拟撮合；qmt=券商实盘 |
+| `BROKER` | paper | paper=模拟撮合；qmt=迅投 QMT；http=券商通用网关 |
+| `LIVE_TRADING` | 0 | 实盘总开关，必须显式设为 `1`，否则实盘下单被拒 |
+| `QMT_PATH` | — | QMT mini 客户端 `userdata_mini` 目录 |
+| `QMT_ACCOUNT_ID` | — | 券商资金账号 |
+| `QMT_PRICE_TYPE` | fix | `fix`=限价委托；`latest`=最新价委托 |
+| `BROKER_GATEWAY` | — | HTTP 网关地址（`BROKER=http` 时） |
+| `BROKER_GATEWAY_KEY/SECRET` | — | 网关签名密钥 |
+| `BROKER_ACCOUNT_ID` | — | HTTP 网关对应的资金账号 |
+| `MAX_ORDER_AMOUNT` 等 | 见 5.3 | 实盘风控阈值，只能收紧不能关闭 |
 
 ---
 
 ## 八、自检
 
 ```bash
-python tools/selftest.py
+python tools/selftest.py     # 行情 + 指标 + 评分链路
+python tools/live_check.py   # 实盘通道体检：SDK / 路径 / 账号 / 开关 / 风控阈值
 ```
 
-会打印实时快照字段、300 根日 K 的指标结果与评分，用来确认行情通道是否正常。
+`selftest.py` 会打印实时快照字段、300 根日 K 的指标结果与评分，用来确认行情通道是否正常；
+`live_check.py` 只读不写、不建连、不下单，逐项打印实盘前置条件，配置不全时给出具体修复建议。
 
 ---
 
