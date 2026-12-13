@@ -1,0 +1,21 @@
+# 运行时数据：账号、人脸模板、持仓、委托（本地私有，勿提交）
+data/*.json
+data/*.tmp
+
+# 环境变量与密钥
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# 编辑器与系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log

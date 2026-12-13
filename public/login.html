@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>复利引擎 · 登录</title>
+<style>
+:root{
+  --bg:#0a0d14;--panel:#121822;--panel2:#161d29;--line:#1f2937;--line2:#2a3546;
+  --txt:#e6edf7;--txt2:#8b9bb4;--txt3:#5b6b82;
+  --up:#f6465d;--down:#0ecb81;--acc:#4c8dff;--acc2:#00d4ff;--warn:#f0b90b;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  min-height:100vh;color:var(--txt);
+  background:
+    radial-gradient(900px 600px at 8% 0%,rgba(76,141,255,.16),transparent 60%),
+    radial-gradient(800px 500px at 95% 10%,rgba(0,212,255,.10),transparent 58%),
+    var(--bg);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  display:flex;align-items:center;justify-content:center;padding:28px;
+}
+.shell{width:100%;max-width:1040px;display:grid;grid-template-columns:1.05fr .95fr;gap:0;
+  border:1px solid var(--line);border-radius:20px;overflow:hidden;background:rgba(15,20,29,.86);
+  box-shadow:0 30px 80px rgba(0,0,0,.5)}
+@media(max-width:880px){.shell{grid-template-columns:1fr}.brand{display:none}}
+.brand{padding:44px 40px;background:linear-gradient(165deg,rgba(76,141,255,.16),rgba(10,13,20,.2) 62%);
+  border-right:1px solid var(--line);position:relative;overflow:hidden}
+.brand::after{content:"";position:absolute;right:-90px;bottom:-90px;width:260px;height:260px;border-radius:50%;
+  background:radial-gradient(circle,rgba(0,212,255,.18),transparent 70%)}
+.logo{display:flex;align-items:center;gap:12px;margin-bottom:34px}
+.mark{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:19px;
+  color:#fff;background:linear-gradient(145deg,#1b6bff,#00d4ff);box-shadow:0 8px 24px rgba(20,110,255,.45)}
+.logo b{font-size:17px;letter-spacing:.4px;display:block}
+.logo span{font-size:10.5px;color:var(--txt3);letter-spacing:1.6px;text-transform:uppercase}
+.brand h1{font-size:25px;line-height:1.45;letter-spacing:-.2px;font-weight:650}
+.brand h1 em{font-style:normal;color:var(--acc2)}
+.brand p{margin-top:14px;font-size:12.5px;color:var(--txt2);line-height:1.9}
+.feat{margin-top:30px;display:flex;flex-direction:column;gap:13px}
+.feat div{display:flex;gap:10px;font-size:12.3px;color:var(--txt2);align-items:flex-start}
+.feat i{flex:0 0 auto;width:18px;height:18px;border-radius:5px;display:grid;place-items:center;font-style:normal;
+  font-size:10px;color:#8ab4ff;background:rgba(76,141,255,.14);border:1px solid rgba(76,141,255,.3);margin-top:1px}
+.panel{padding:40px 38px}
+.panel h2{font-size:19px;font-weight:650;letter-spacing:.2px}
+.panel .sub{font-size:12px;color:var(--txt3);margin-top:6px}
+.tabs{display:flex;gap:8px;margin:24px 0 20px;background:var(--bg);border:1px solid var(--line);
+  border-radius:12px;padding:4px}
+.tab{flex:1;padding:9px;border:none;border-radius:9px;background:transparent;color:var(--txt2);
+  font-size:13px;cursor:pointer;font-family:inherit;transition:.15s;display:flex;align-items:center;justify-content:center;gap:6px}
+.tab.on{background:rgba(76,141,255,.16);color:#a9c6ff;box-shadow:inset 0 0 0 1px rgba(76,141,255,.35)}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:11.5px;color:var(--txt2);margin-bottom:6px;letter-spacing:.3px}
+.input{display:flex;gap:8px}
+input[type=tel],input[type=text]{
+  flex:1;width:100%;background:var(--bg);border:1px solid var(--line2);border-radius:10px;
+  color:var(--txt);padding:11px 13px;font-size:14px;outline:none;font-variant-numeric:tabular-nums;
+  transition:.15s;font-family:inherit
+}
+input:focus{border-color:rgba(76,141,255,.7);box-shadow:0 0 0 3px rgba(76,141,255,.12)}
+button{font-family:inherit;cursor:pointer}
+.btn{width:100%;padding:12px;border:none;border-radius:10px;font-size:14px;font-weight:600;
+  color:#fff;background:linear-gradient(135deg,#1b6bff,#0a8cff);transition:.15s;
+  box-shadow:0 8px 22px rgba(20,110,255,.32)}
+.btn:hover{filter:brightness(1.08)}
+.btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+.btn.ghost{background:transparent;border:1px solid var(--line2);color:var(--txt2);box-shadow:none;font-weight:500}
+.btn.small{width:auto;padding:11px 16px;font-size:13px;white-space:nowrap}
+.cam{border:1px solid var(--line2);border-radius:14px;overflow:hidden;position:relative;background:#05070b;
+  aspect-ratio:4/3;display:grid;place-items:center}
+video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.cam-guide{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.oval{width:56%;height:74%;border:2px dashed rgba(76,141,255,.55);border-radius:50%;
+  box-shadow:0 0 0 9999px rgba(5,7,11,.42)}
+.cam-tip{position:absolute;bottom:10px;left:0;right:0;text-align:center;font-size:11px;color:#a9c6ff;
+  text-shadow:0 1px 4px #000}
+.cam-off{font-size:12px;color:var(--txt3);text-align:center;padding:14px}
+.steps{display:flex;gap:6px;margin-bottom:14px;font-size:10.5px;color:var(--txt3)}
+.steps div{flex:1;text-align:center;padding:6px 4px;border-radius:7px;background:var(--panel2);border:1px solid var(--line)}
+.steps div.on{color:#a9c6ff;border-color:rgba(76,141,255,.45);background:rgba(76,141,255,.12)}
+.hint{font-size:11px;color:var(--txt3);line-height:1.7;margin-top:10px}
+.hint b{color:var(--warn);font-weight:600}
+.msg{margin-top:12px;font-size:12px;padding:9px 12px;border-radius:9px;display:none;line-height:1.6}
+.msg.show{display:block}
+.msg.err{background:rgba(246,70,93,.1);border:1px solid rgba(246,70,93,.3);color:#ff8494}
+.msg.ok{background:rgba(14,203,129,.1);border:1px solid rgba(14,203,129,.3);color:#4bdca9}
+.msg.info{background:rgba(76,141,255,.1);border:1px solid rgba(76,141,255,.3);color:#a9c6ff}
+.foot{margin-top:20px;font-size:10.5px;color:var(--txt3);line-height:1.8;text-align:center}
+.bar{height:4px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:9px;display:none}
+.bar.show{display:block}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4c8dff,#00d4ff);transition:width .25s}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="brand">
+    <div class="logo">
+      <div class="mark">Q</div>
+      <div><b>复利引擎</b><span>Quant Compound Engine</span></div>
+    </div>
+    <h1>用 <em>K线因子</em> 说话，<br>而不是用情绪下单。</h1>
+    <p>实时行情 + 五因子评分 + 券商级交易规则。<br>手机号与人脸双重校验，不设账号密码。</p>
+    <div class="feat">
+      <div><i>1</i><span>实时快照每 5 秒刷新，日K前复权 300 根</span></div>
+      <div><i>2</i><span>趋势 / 动量 / 择时 / 量能 / 风险 五维打分</span></div>
+      <div><i>3</i><span>T+1、整手、涨跌停、佣金印花税全真模拟</span></div>
+      <div><i>4</i><span>下单需人脸二次确认，操作留痕可回溯</span></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>登录</h2>
+    <div class="sub">仅支持手机号验证码 / 人脸识别，已关闭账号密码登录</div>
+
+    <div class="tabs">
+      <button class="tab on" data-mode="sms">📱 手机号登录</button>
+      <button class="tab" data-mode="face">🙂 人脸登录</button>
+    </div>
+
+    <!-- 步骤条 -->
+    <div class="steps" id="steps" style="display:none">
+      <div class="on" id="st1">1 手机验证</div>
+      <div id="st2">2 录入人脸</div>
+      <div id="st3">3 进入平台</div>
+    </div>
+
+    <!-- 短信 -->
+    <div id="smsPane">
+      <div class="field">
+        <label>手机号</label>
+        <div class="input">
+          <input type="tel" id="phone" maxlength="11" placeholder="请输入 11 位手机号" autocomplete="tel">
+          <button class="btn small ghost" id="sendCode">获取验证码</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>短信验证码</label>
+        <input type="text" id="code" maxlength="6" placeholder="6 位数字验证码" inputmode="numeric">
+      </div>
+      <button class="btn" id="smsLogin">登录 / 注册</button>
+      <div class="hint">开发模式会直接在下方显示验证码，接入短信服务商后关闭即可。</div>
+    </div>
+
+    <!-- 人脸 -->
+    <div id="facePane" style="display:none">
+      <div class="field">
+        <label>手机号（需已完成人脸录入）</label>
+        <input type="tel" id="fphone" maxlength="11" placeholder="请输入已录入人脸的手机号">
+      </div>
+      <div class="cam" id="camBox">
+        <video id="video" autoplay playsinline muted></video>
+        <div class="cam-guide"><div class="oval"></div></div>
+        <div class="cam-tip" id="camTip">点击下方按钮开启摄像头</div>
+      </div>
+      <div class="bar" id="bar"><i></i></div>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button class="btn ghost" id="camBtn" style="flex:1">开启摄像头</button>
+        <button class="btn" id="faceLogin" style="flex:1.2" disabled>人脸登录</button>
+      </div>
+      <div class="hint">
+        正面朝向镜头、光线均匀。取帧 8 张后与已绑定模板比对。<br>
+        <b>说明</b>：此处为本地演示级人脸比对，非金融级活体核身；接入真实交易前请替换为持牌人脸核身服务。
+      </div>
+    </div>
+
+    <div class="msg" id="msg"></div>
+    <div id="skipEnroll" style="display:none;margin-top:10px;text-align:center">
+      <button class="btn ghost" id="skipBtn" style="width:100%">暂不录入，仅用验证码进入 →</button>
+    </div>
+    <div class="foot">本平台仅用于个人研究，不构成投资建议。市场有风险，决策需谨慎。</div>
+  </div>
+</div>
+
+<canvas id="work" width="256" height="256" style="display:none"></canvas>
+<script>
+const API = '';
+let mode = 'sms';
+let stream = null;
+let enrolledPhone = null;
+
+const $ = s => document.querySelector(s);
+const msg = (t, k = 'info') => { const m = $('#msg'); m.className = 'msg show ' + k; m.innerHTML = t; };
+const hideMsg = () => { $('#msg').className = 'msg'; };
+
+function fmtPhone(p) { return p.replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2'); }
+
+async function post(path, body) {
+  const r = await fetch(API + path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {})
+  });
+  const j = await r.json().catch(() => ({ ok: false, error: '响应解析失败' }));
+  if (!r.ok || j.ok === false) throw new Error(j.error || ('HTTP ' + r.status));
+  return j.data === undefined ? j : j.data;
+}
+
+/* ---------- 模式切换 ---------- */
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+  mode = t.dataset.mode;
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
+  $('#smsPane').style.display = mode === 'sms' ? 'block' : 'none';
+  $('#facePane').style.display = mode === 'face' ? 'block' : 'none';
+  hideMsg();
+});
+
+/* ---------- 短信 ---------- */
+$('#sendCode').onclick = async () => {
+  const phone = $('#phone').value.trim();
+  if (!/^1\d{10}$/.test(phone)) return msg('请输入正确的 11 位手机号', 'err');
+  const btn = $('#sendCode');
+  btn.disabled = true;
+  try {
+    const d = await post('/api/auth/sms/send', { phone });
+    msg('验证码已发送至 ' + fmtPhone(phone) + (d.dev_code ? '　<b>开发模式验证码：' + d.dev_code + '</b>' : ''), 'ok');
+    $('#code').value = d.dev_code || '';
+    let n = 60;
+    const t = setInterval(() => {
+      n--; btn.textContent = n + 's 后重发';
+      if (n <= 0) { clearInterval(t); btn.textContent = '获取验证码'; btn.disabled = false; }
+    }, 1000);
+  } catch (e) {
+    msg(e.message, 'err'); btn.disabled = false;
+  }
+};
+
+$('#smsLogin').onclick = async () => {
+  const phone = $('#phone').value.trim(), code = $('#code').value.trim();
+  if (!/^1\d{10}$/.test(phone)) return msg('请输入正确的手机号', 'err');
+  if (!/^\d{6}$/.test(code)) return msg('请输入 6 位验证码', 'err');
+  try {
+    const d = await post('/api/auth/sms/login', { phone, code });
+    localStorage.setItem('qc_token', d.token);
+    localStorage.setItem('qc_phone', phone);
+    if (d.need_enroll) {
+      enrolledPhone = phone;
+      startEnroll(phone);
+    } else {
+      location.href = '/app';
+    }
+  } catch (e) { msg(e.message, 'err'); }
+};
+
+/* ---------- 人脸录入（验证码登录后首次） ---------- */
+function startEnroll(phone) {
+  $('#smsPane').style.display = 'none';
+  $('#facePane').style.display = 'block';
+  $('#fphone').value = phone;
+  $('#fphone').disabled = true;
+  $('#steps').style.display = 'flex';
+  $('#st1').classList.remove('on'); $('#st2').classList.add('on');
+  $('#camBtn').textContent = '开启摄像头并录入';
+  $('#faceLogin').textContent = '保存人脸模板';
+  $('#faceLogin').disabled = false;
+  $('#camBtn').classList.add('warn');
+  msg('首次登录需录入人脸模板：点击「开启摄像头并录入」，正对镜头保持不动即可。没有摄像头也可以先跳过，仅用验证码登录。', 'info');
+  $('#skipEnroll').style.display = 'block';
+  $('#camBtn').onclick = () => openCam(true);
+  $('#faceLogin').onclick = doEnroll;
+}
+
+/* ---------- 摄像头 ---------- */
+async function openCam(forEnroll) {
+  if (stream) { $('#camTip').textContent = '摄像头已开启'; return; }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false });
+    $('#video').srcObject = stream;
+    $('#camTip').textContent = '请正对镜头，保持光线均匀';
+    $('#faceLogin').disabled = false;
+    $('#camBtn').textContent = '摄像头已就绪';
+  } catch (e) {
+    msg('无法访问摄像头：' + (e.name === 'NotAllowedError' ? '你拒绝了权限，请在地址栏允许后重试' : e.message) + '<br>可改用手机号验证码登录。', 'err');
+  }
+}
+
+/* ---------- 特征提取：8x8 灰度网格 + 行内对比度归一化（64 维） ---------- */
+function descriptorFromVideo(frames = 8, gap = 90) {
+  return new Promise((resolve, reject) => {
+    const cv = $('#work'), ctx = cv.getContext('2d', { willReadFrequently: true });
+    const v = $('#video');
+    if (!v.videoWidth) return reject(new Error('摄像头画面尚未就绪'));
+    const acc = new Array(64).fill(0);
+    let done = 0;
+    const bar = $('#bar'), fill = $('#bar i');
+    bar.classList.add('show'); fill.style.width = '0%';
+
+    const tick = () => {
+      // 取画面中心 60% 区域，模拟人脸取景框
+      const sw = v.videoWidth * 0.6, sh = v.videoHeight * 0.6;
+      const sx = (v.videoWidth - sw) / 2, sy = (v.videoHeight - sh) * 0.42;
+      ctx.drawImage(v, sx, sy, sw, sh, 0, 0, 256, 256);
+      const d = ctx.getImageData(0, 0, 256, 256).data;
+      const cell = 32, grid = [];
+      for (let gy = 0; gy < 8; gy++) {
+        for (let gx = 0; gx < 8; gx++) {
+          let s = 0;
+          for (let y = 0; y < cell; y += 2) {
+            for (let x = 0; x < cell; x += 2) {
+              const px = ((gy * cell + y) * 256 + (gx * cell + x)) * 4;
+              s += 0.299 * d[px] + 0.587 * d[px + 1] + 0.114 * d[px + 2];
+            }
+          }
+          grid.push(s / (cell * cell / 4));
+        }
+      }
+      // 行内归一化，抵消整体亮度差异
+      for (let r = 0; r < 8; r++) {
+        const row = grid.slice(r * 8, r * 8 + 8);
+        const m = row.reduce((a, b) => a + b, 0) / 8;
+        for (let c2 = 0; c2 < 8; c2++) acc[r * 8 + c2] += (grid[r * 8 + c2] - m);
+      }
+      done++;
+      fill.style.width = Math.round(done / frames * 100) + '%';
+      if (done < frames) setTimeout(tick, gap);
+      else {
+        bar.classList.remove('show');
+        resolve(acc.map(x => x / frames));
+      }
+    };
+    tick();
+  });
+}
+
+/* ---------- 人脸登录 ---------- */
+$('#camBtn').onclick = () => openCam(false);
+$('#faceLogin').onclick = doFaceLogin;
+
+async function doFaceLogin() {
+  const phone = $('#fphone').value.trim();
+  if (!/^1\d{10}$/.test(phone)) return msg('请输入手机号', 'err');
+  if (!stream) return msg('请先开启摄像头', 'err');
+  const btn = $('#faceLogin'); btn.disabled = true; btn.textContent = '比对中…';
+  try {
+    $('#camTip').textContent = '正在采集，请保持不动…';
+    const descriptor = await descriptorFromVideo(8, 90);
+    const d = await post('/api/auth/face/login', { phone, descriptor });
+    localStorage.setItem('qc_token', d.token);
+    localStorage.setItem('qc_phone', phone);
+    msg('人脸比对通过（相似度 ' + (d.similarity * 100).toFixed(1) + '%），正在进入平台…', 'ok');
+    setTimeout(() => { location.href = '/app'; }, 600);
+  } catch (e) {
+    msg(e.message, 'err');
+    btn.disabled = false; btn.textContent = '人脸登录';
+  }
+}
+
+/* ---------- 人脸录入 ---------- */
+async function doEnroll() {
+  if (!enrolledPhone) return msg('请先完成手机号验证', 'err');
+  if (!stream) return msg('请先开启摄像头', 'err');
+  const btn = $('#faceLogin'); btn.disabled = true; btn.textContent = '采集中…';
+  try {
+    $('#camTip').textContent = '正在采集人脸模板…';
+    const descriptor = await descriptorFromVideo(10, 90);
+    await post('/api/auth/face/enroll', { phone: enrolledPhone, descriptor, frames: 10 });
+    $('#st2').classList.remove('on'); $('#st3').classList.add('on');
+    msg('人脸模板已绑定，下次可直接刷脸登录。', 'ok');
+    setTimeout(() => { location.href = '/app'; }, 800);
+  } catch (e) {
+    msg(e.message, 'err');
+    btn.disabled = false; btn.textContent = '保存人脸模板';
+  }
+}
+
+/* ---------- 已登录直接跳转 ---------- */
+$('#skipBtn').onclick = () => { location.href = '/app'; };
+
+(async () => {
+  const t = localStorage.getItem('qc_token');
+  if (!t) return;
+  try {
+    const r = await fetch('/api/me', { headers: { 'X-Token': t } });
+    if (r.ok) location.href = '/app';
+  } catch (e) { /* 忽略 */ }
+})();
+</script>
+</body>
+</html>
