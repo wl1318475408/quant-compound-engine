@@ -319,6 +319,27 @@ TP2  = cost + 2×risk                            # 第二目标：清仓
 **安全说明**：密钥只存在本机 `data/notify.json`，接口返回只显示掩码（如 `SCT1****9f2a`），
 不会上传到任何服务器，也不会进 Git（`data/*.json` 已在 `.gitignore`）。
 
+### 命令行配置（不想开网页时用）
+
+```bat
+:: 交互向导：选通道 → 粘密钥 → 保存 → 测试
+python tools\setup_notify.py
+
+:: 查看当前配置（只显示掩码）
+python tools\setup_notify.py --status
+
+:: 一步到位（--phone 必须是网页登录用的那个手机号）
+python tools\setup_notify.py --phone 13900002222 --serverchan SCTxxxx --test
+python tools\setup_notify.py --phone 13900002222 --pushplus 你的token --test
+python tools\setup_notify.py --phone 13900002222 --wecom https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx --test
+
+:: 清除配置
+python tools\setup_notify.py --phone 13900002222 --clear
+```
+
+向导会自动发一条测试消息，并逐通道打印结果（成功 / 服务端返回的具体错误）。
+常见错误：`sendkey not found` = 密钥抄错；`超出当日限额` = 换 PushPlus。
+
 ---
 
 ## 八、选股模型与资金分配
@@ -429,7 +450,8 @@ quant-compound-engine/
 │   ├── login.html          # 登录页（手机号 / 人脸）
 │   └── index.html          # 交易台（单文件，图表走 ECharts CDN）
 ├── tools/
-│   └── selftest.py         # 行情 + 指标 + 评分自检
+│   ├── selftest.py         # 行情 + 指标 + 评分自检
+│   └── setup_notify.py     # 微信推送命令行配置向导
 └── data/                   # 运行时生成，已在 .gitignore
 ```
 
@@ -532,6 +554,7 @@ python tools\selftest.py      :: 行情 + 指标 + 评分链路
 
 | 版本 | 内容 |
 |---|---|
+| v1.6 | 新增微信推送命令行配置向导 `tools/setup_notify.py`（交互 / 掩码查看 / 一步保存并测试 / 清除） |
 | v1.5 | 清理仓库：删除实盘/券商相关代码与页面区块，仅保留模拟撮合与短线盯盘，文档与代码完全一致 |
 | v1.4 | 文档重构：去掉实盘接入相关内容，聚焦「选股 → 手动买入 → 每分钟盯盘 → 微信提醒」主线 |
 | v1.3 | 短线持仓监控：登记买入后 60 秒盯盘，内置止损/止盈/移动止损/时间止损/组合回撤公式，触发即推微信 |
