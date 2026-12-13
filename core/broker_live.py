@@ -194,7 +194,8 @@ class QmtBroker(LiveBroker):
         add("QMT_PATH", bool(self.path) and os.path.isdir(self.path),
             self.path or "未配置（指向 mini 客户端 userdata_mini 目录）")
         add("资金账号", bool(self.account_id), self.account_id or "未配置 QMT_ACCOUNT_ID")
-        add("Python 版本", True, "%d.%d（xtquant 建议 3.8~3.11，3.12 请确认有对应轮子）"
+        add("Python 版本", os.sys.version_info >= (3, 8),
+            "%d.%d（需 3.9+；xtquant 250807 已在 3.12 实测可导入）"
             % (os.sys.version_info[0], os.sys.version_info[1]))
         add("实盘开关", os.getenv("LIVE_TRADING") == "1",
             "LIVE_TRADING=%s" % os.getenv("LIVE_TRADING", "0"))

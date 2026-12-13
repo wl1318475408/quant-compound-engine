@@ -371,30 +371,46 @@ MA20 乖离、止损、目标、状态。
 3. **资金账号**：券商给你的账号；
 4. **本机 SDK**：`pip install xtquant`（建议 Python 3.8~3.11；3.12 需确认有对应轮子）。
 
-**配置与开启：**
+**方式一：一键配置（推荐）**
 
 ```bat
-:: 1. 装 SDK
-pip install xtquant
+:: 1. 装 SDK（国内建议走阿里云镜像，PyPI 直连容易超时）
+python -m pip install xtquant -i https://mirrors.aliyun.com/pypi/simple/
 
-:: 2. 设置环境变量（当前命令行窗口有效；也可写进系统环境变量）
+:: 2. 运行配置向导：自动探测本机 QMT，校验路径，生成 qmt.config.json
+python tools\setup_qmt.py
+
+:: 3. 启动实盘（会先体检，不通过就拒绝启动）
+双击 start_live.bat
+```
+
+配置向导会做四步：检查 Python / xtquant → 扫描注册表与各盘符找 QMT →
+让你确认 `userdata_mini` 路径与资金账号 → 写入 `qmt.config.json`（已在 `.gitignore`，不会上传）。
+
+只想探测、不写配置：`python tools\setup_qmt.py --detect`
+非交互式写入：`python tools\setup_qmt.py --path "C:\国金QMT\userdata_mini" --account 12345678`
+
+**方式二：手动设环境变量**
+
+```bat
 set BROKER=qmt
 set LIVE_TRADING=1
 set QMT_PATH=C:\国金QMT\userdata_mini
 set QMT_ACCOUNT_ID=你的资金账号
 
-:: 3. 先体检，不连接、不下单
 python tools\live_check.py
-
-:: 4. 启动
 python server.py
 ```
+
+两种方式都行；注意 **直接双击 `start.bat` 永远是模拟撮合**，
+只有 `start_live.bat` / `tools\run_live.py` 会把 `LIVE_TRADING` 打开——这是刻意的双保险。
 
 启动后登录网页 → 「交易通道 · 券商实盘接入」→ 点「连接券商」。
 连接成功后交易抽屉右上角徽标变为「券商实盘 · qmt」，账户数据全部来自券商。
 
 > `QMT_PATH` 指向 QMT 安装目录下的 `userdata_mini`（**不是**安装根目录），
 > 不同券商目录不同，例如 `C:\国金QMT\userdata_mini`、`C:\国盛QMT\userdata_mini`。
+> `qmt.config.json` 含资金账号，不要提交到 Git，也不要发给别人。
 
 ### 7.3 通用 HTTP 网关（`BROKER=http`）
 
@@ -493,7 +509,9 @@ set BROKER_ACCOUNT_ID=你的资金账号
 ```
 quant-compound-engine/
 ├── server.py               # HTTP 服务 + 全部路由（标准库 ThreadingHTTPServer）
-├── start.bat               # Windows 一键启动（自动开浏览器）
+├── start.bat               # 模拟模式一键启动（自动开浏览器）
+├── start_live.bat          # 实盘模式一键启动（先体检再启动）
+├── qmt.config.json         # 实盘配置，由 setup_qmt.py 生成（不入库）
 ├── README.md
 ├── .env.example            # 环境变量样例
 ├── core/
@@ -508,7 +526,9 @@ quant-compound-engine/
 │   └── index.html          # 交易台（单文件，图表走 ECharts CDN）
 ├── tools/
 │   ├── selftest.py         # 行情 + 指标 + 评分链路自检
-│   └── live_check.py       # 实盘前置条件体检
+│   ├── live_check.py       # 实盘前置条件体检
+│   ├── setup_qmt.py        # QMT 环境配置向导（探测 + 写配置）
+│   └── run_live.py         # 实盘启动器（读配置 → 体检 → 启动）
 └── data/                   # 运行时生成，已在 .gitignore 中
 ```
 
@@ -562,6 +582,9 @@ python server.py
 > 注意：本项目**不自动读取 `.env` 文件**（零依赖，不引入 dotenv）。
 > `.env.example` 只是给你复制参考用的清单，实际请用 `set 变量=值`（Windows）
 > 或系统「环境变量」面板设置，然后重启服务。
+>
+> 例外：用 `start_live.bat` 启动时，`qmt.config.json` 里的配置会覆盖同名环境变量，
+> 并且只有这个启动器会把 `LIVE_TRADING` 置为 1。
 
 ---
 
@@ -609,7 +632,11 @@ python tools\live_check.py
 | 登录提示"未配置短信服务商" | 你把 `DEV_MODE` 设成了 0，但没接短信 API。改回 1 或先接短信 |
 | 下单提示"交易确认已过期" | 票据 120 秒一次性，重新刷脸/短信即可 |
 | 实盘体检全红 / 连不上 | 正常——四项前置条件没齐。按 `live_check.py` 的 `[--]` 提示逐条补 |
-| `pip install xtquant` 失败 | 3.12 可能没有轮子。建议用 3.10/3.11 虚拟环境；或直接用券商 QMT 安装包自带的 whl |
+| `pip install xtquant` 超时 / SSL 报错 | PyPI 直连不稳。改用镜像：`python -m pip install xtquant -i https://mirrors.aliyun.com/pypi/simple/` |
+| Python 3.12 能用 xtquant 吗 | 可以。实测 `xtquant 250807.1.2` 在 3.12.10 上安装并导入成功（`XtQuantTrader` / `StockAccount` / `xtconstant` 均正常） |
+| `setup_qmt.py` 探测不到 QMT | 说明本机没装券商 QMT，或装在非常规目录。用 `--path` 手动指定 `userdata_mini`；仍不行说明还没开户/没拿到安装包 |
+| 双击 `start_live.bat` 窗口一闪就退 | 体检没过，窗口里会列出 `[--]` 项。按提示补齐后重开；或先用 `start.bat` 跑模拟 |
+| `qmt.config.json` 丢了 | 重新跑 `python tools\setup_qmt.py` 即可，账号不会上传到任何地方 |
 | 放到 D 盘后服务启动即退出 | 目录无写权限（`data/` 建不了）。换有写权限的目录，或 `set DATA_DIR=可写目录` |
 | 换电脑怎么迁移 | 拷整个目录（含 `data/`），或只拷代码重新登录 |
 
@@ -652,5 +679,6 @@ python tools\live_check.py
 
 | 版本 | 内容 |
 |---|---|
+| v1.2 | 新增 QMT 环境配置向导 `tools/setup_qmt.py`（自动探测 + 校验 + 生成配置）、实盘启动器 `tools/run_live.py` 与 `start_live.bat`；实盘启动前强制体检，不通过拒绝启动 |
 | v1.1 | 接入券商实盘通道：QMT(xtquant) / 通用 HTTP 网关 + RiskGuard 强制风控；页面新增「交易通道」面板；`/api/broker/*` 三个接口；实盘下单同样强制二次确认 |
 | v1.0 | 首版：实时行情 + 300 根日 K + 五因子评分 + 交易计划 + 模拟撮合 + 手机号/人脸登录 + 本地部署 |
