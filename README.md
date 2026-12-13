@@ -26,9 +26,8 @@
 - [十二、自检脚本](#十二自检脚本)
 - [十三、常见问题排查](#十三常见问题排查)
 - [十四、边界与安全](#十四边界与安全)
-- [十五、附录：QMT 实盘接入（可选）](#十五附录qmt-实盘接入可选)
-- [十六、免责声明](#十六免责声明)
-- [十七、版本记录](#十七版本记录)
+- [十五、免责声明](#十五免责声明)
+- [十六、版本记录](#十六版本记录)
 
 ---
 
@@ -51,7 +50,7 @@
 
 **明确不做的事**
 
-- 不代你下单（没接券商，也不打算接，你手动买）；
+- 不代你下单（所有委托由你在券商 App 手动完成）；
 - 不做 Level-2 / 逐笔行情（免费公开接口没有）；
 - 不承诺收益（月化 1% 是目标不是保证）。
 
@@ -71,7 +70,7 @@ python --version
 - 提示"不是内部或外部命令"→ 去 <https://www.python.org/downloads/windows/> 下载，
   安装时**务必勾选 `Add python.exe to PATH`**，装完重开 cmd 再确认。
 
-> 不需要 Node.js，不需要 `pip install` 任何东西（除可选的 QMT 附录）。
+> 不需要 Node.js，不需要 `pip install` 任何东西。
 
 ### 第 1 步：拿到代码
 
@@ -155,9 +154,9 @@ git clone https://github.com/wl1318475408/quant-compound-engine.git
    - `【准备卖出】`：该准备（到 1R 目标 / 跌破 MA20 / 高点回撤过大）
 9. 你在券商 App 卖出 → 回平台点「卖出登记」填实际卖出价，该条归档。
 
-### 每周/月末
+### 每周 / 月末
 
-10. 点「重新自检」看行情与推送通道是否正常；
+10. 点「重新自检」（若页面有）或重启服务，确认行情与推送通道正常；
 11. 月末对账：连续 2 个月跑输 0%，把仓位降到 50%，只做评分 ≥75 的标的。
 
 > 平台只在**交易时段（工作日 9:30-11:30 / 13:00-15:00）每 60 秒**轮询，
@@ -167,7 +166,7 @@ git clone https://github.com/wl1318475408/quant-compound-engine.git
 
 ## 五、页面逐块说明
 
-从上到下共 10 个区块，都在 <http://127.0.0.1:3000/app>。
+从上到下共 9 个区块，都在 <http://127.0.0.1:3000/app>。
 
 ### 5.1 顶部状态栏
 
@@ -237,14 +236,12 @@ git clone https://github.com/wl1318475408/quant-compound-engine.git
 平台内模拟账户的持仓与最近 30 笔模拟委托（与 5.7 的真实持仓是两套，别混淆）。
 T+1 限制下当日买入次日才可卖。
 
-### 5.9 交易通道（可选）
-
-默认 `模拟撮合（paper）`。有券商量化权限的人才需要看这里，普通用户忽略即可。
-详见[附录](#十五附录qmt-实盘接入可选)。
-
-### 5.10 复利路径测算 + 交易纪律
+### 5.9 复利路径测算 + 交易纪律
 
 36 个月复利曲线与两种用钱方式对比；6 条每日执行规则。
+
+> 页面底部还有一个标着「可选」的交易通道区块，用于平台内模拟撮合与连接状态展示。
+> 不参与选股与盯盘，日常直接忽略即可。
 
 ---
 
@@ -406,14 +403,12 @@ TP2  = cost + 2×risk                            # 第二目标：清仓
 | POST | `/api/notify/config` | `{serverchan?, pushplus?, wecom?}` 保存，空串=清除 |
 | POST | `/api/notify/test` | 发送测试消息 |
 
-### 模拟交易（可选）
+### 模拟交易
 
 | 方法 | 路径 | 参数 |
 |---|---|---|
 | GET | `/api/account` | 模拟账户快照 |
 | POST | `/api/order` | `{code, side, shares, ticket}` |
-| GET | `/api/broker/status` | 实盘通道体检 |
-| POST | `/api/broker/connect` / `disconnect` | 连接/断开券商（仅实盘） |
 
 ---
 
@@ -422,30 +417,28 @@ TP2  = cost + 2×risk                            # 第二目标：清仓
 ```
 quant-compound-engine/
 ├── server.py               # HTTP 服务 + 全部路由（标准库 ThreadingHTTPServer）
-├── start.bat               # 一键启动（模拟模式）
-├── start_live.bat          # 实盘启动（可选，需券商 QMT）
-├── qmt.config.json         # 实盘配置，由向导生成（不入库）
+├── start.bat               # 一键启动
 ├── README.md
-├── .env.example
+├── .env.example            # 环境变量样例
 ├── core/
 │   ├── quotes.py           # 实时快照 + 前复权日K（腾讯为主，新浪兜底，带缓存）
 │   ├── indicators.py       # MA/MACD/RSI/KDJ/ATR/BOLL + 五因子评分 + 交易计划
 │   ├── auth.py             # 手机验证码 + 人脸比对 + 会话/票据
 │   ├── watch.py            # 盯盘引擎：60 秒轮询 + 止损止盈公式 + 去重
 │   ├── notify.py           # 微信推送：Server酱 / PushPlus / 企业微信
-│   ├── broker.py           # 交易网关：模拟撮合 / 实盘分流
-│   ├── broker_live.py      # 实盘层：QMT(xtquant) + HTTP 网关 + RiskGuard（可选）
+│   ├── broker.py           # 平台内模拟撮合（T+1 / 整手 / 涨跌停 / 费用）
 │   └── store.py            # JSON 存储（原子写 + 进程锁）
 ├── public/
 │   ├── login.html          # 登录页（手机号 / 人脸）
 │   └── index.html          # 交易台（单文件，图表走 ECharts CDN）
 ├── tools/
-│   ├── selftest.py         # 行情 + 指标 + 评分自检
-│   ├── live_check.py       # 实盘前置条件体检
-│   ├── setup_qmt.py        # QMT 配置向导（可选）
-│   └── run_live.py         # 实盘启动器（可选）
+│   └── selftest.py         # 行情 + 指标 + 评分自检
 └── data/                   # 运行时生成，已在 .gitignore
 ```
+
+> 仓库里早期用于「实盘接入」的脚本（`start_live.bat`、`tools/setup_qmt.py`、
+> `tools/run_live.py`、`core/broker_live.py`）已停用，不影响任何现有功能。
+> 留着只是历史记录，你完全可以删掉它们再提交。
 
 ### `data/` 里的文件
 
@@ -456,7 +449,6 @@ quant-compound-engine/
 | `watch.json` | **你的真实持仓记录 + 提醒时间线 + 总资金** |
 | `notify.json` | 微信推送密钥（明文，仅本机） |
 | `accounts.json` / `orders.json` | 模拟账户与模拟委托 |
-| `live_baseline.json` | 实盘账户接入基准（可选） |
 
 重置模拟账户：关服务 → 删 `data/accounts.json`、`data/orders.json` → 重启。
 清空盯盘记录：删 `data/watch.json`（提醒与持仓一起清掉）。
@@ -480,10 +472,6 @@ quant-compound-engine/
 | `WATCH_TIME_STOP` | 7 | 时间止损天数（自然日） |
 | `WATCH_PORTFOLIO_WARN` | 0.03 | 组合浮亏占总资金多少即紧急提醒 |
 | `WATCH_DEDUP_MIN` | 30 | 同一规则推送去重分钟数 |
-| `BROKER` | paper | `paper` 模拟 / `qmt` 实盘（可选） |
-| `LIVE_TRADING` | 0 | 实盘开关，必须显式设 1 |
-| `QMT_PATH` / `QMT_ACCOUNT_ID` | — | QMT 路径与资金账号（可选） |
-| `MAX_ORDER_AMOUNT` 等 | 见附录 | 实盘风控阈值 |
 
 > 本项目**不自动读 `.env`**（零依赖）。请用 `set 变量=值` 或系统环境变量面板设置。
 > 例：想改成 30 秒盯一次 → `set WATCH_POLL=30` 再 `python server.py`。
@@ -493,11 +481,10 @@ quant-compound-engine/
 ## 十二、自检脚本
 
 ```bat
-python tools\selftest.py      :: 行情 + 指标 + 评分
-python tools\live_check.py    :: 实盘体检（可选）
+python tools\selftest.py      :: 行情 + 指标 + 评分链路
 ```
 
-`selftest.py` 会打印实时快照字段与几只标的的评分/止损/目标，用来确认行情通道正常。
+会打印实时快照字段与几只标的的评分/止损/目标，用来确认行情通道正常。
 
 盯盘是否正常，直接看页面：
 
@@ -538,23 +525,7 @@ python tools\live_check.py    :: 实盘体检（可选）
 
 ---
 
-## 十五、附录：QMT 实盘接入（可选）
-
-普通人拿不到券商程序化交易权限，这一节可以完全跳过。若你有权限：
-
-```bat
-python -m pip install xtquant -i https://mirrors.aliyun.com/pypi/simple/
-python tools\setup_qmt.py      :: 自动探测 QMT，生成 qmt.config.json
-双击 start_live.bat            :: 体检通过才启动
-```
-
-实盘强制风控（发单前必过，只能收紧不能关闭）：单笔 ≤2 万、单日买入 ≤5 万、单日 ≤20 笔、
-委托价偏离 ≤3%、单票 ≤35%、白名单、交易时段、3 秒防重复。
-**连接失败直接报错，绝不静默回落到模拟撮合。**
-
----
-
-## 十六、免责声明
+## 十五、免责声明
 
 本项目仅用于个人技术研究与学习，不构成任何投资建议、要约或承诺。
 行情来自公开第三方接口，可能延迟、缺失或错误；技术指标不具备预测能力。
@@ -562,11 +533,12 @@ python tools\setup_qmt.py      :: 自动探测 QMT，生成 qmt.config.json
 
 ---
 
-## 十七、版本记录
+## 十六、版本记录
 
 | 版本 | 内容 |
 |---|---|
-| v1.3 | 短线持仓监控：登记买入后 60 秒盯盘，内置止损/止盈/移动止损/时间止损/组合回撤公式，触发即推微信（Server酱 / PushPlus / 企业微信） |
-| v1.2 | QMT 配置向导、实盘启动器、启动前强制体检 |
-| v1.1 | 券商实盘通道：QMT(xtquant) / HTTP 网关 + RiskGuard 风控 |
+| v1.4 | 文档重构：去掉实盘接入相关内容，聚焦「选股 → 手动买入 → 每分钟盯盘 → 微信提醒」主线 |
+| v1.3 | 短线持仓监控：登记买入后 60 秒盯盘，内置止损/止盈/移动止损/时间止损/组合回撤公式，触发即推微信 |
+| v1.2 | 环境配置向导与实盘启动器（已停用） |
+| v1.1 | 券商实盘通道（已停用） |
 | v1.0 | 首版：实时行情 + 300 根日 K + 五因子评分 + 模拟撮合 + 手机号/人脸登录 |
