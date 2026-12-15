@@ -20,10 +20,21 @@
 import os
 import time
 
-from .store import Store
+from .store import DATA_DIR, Store
 
 _store = Store("access.json")
 _KEY = "state"
+
+
+def _fix_owner():
+    """以 root 运行命令行管理时，把文件交还给数据目录属主（否则服务进程读不到）"""
+    try:
+        if getattr(os, "geteuid", lambda: -1)() != 0:
+            return
+        st = os.stat(DATA_DIR)
+        os.chown(_store.path, st.st_uid, st.st_gid)
+    except Exception:
+        pass
 
 
 def _state():
@@ -102,6 +113,7 @@ def add(phone, note=""):
     })
     s["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
     _store.set(_KEY, s)
+    _fix_owner()
     return {"ok": True, "existed": False, "count": len(s["phones"])}
 
 
@@ -117,6 +129,7 @@ def remove(phone):
     s["phones"] = [x for x in s["phones"] if x.get("phone") != phone]
     s["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
     _store.set(_KEY, s)
+    _fix_owner()
     return {"ok": True, "count": len(s["phones"])}
 
 

@@ -43,6 +43,10 @@ else
   git clone --depth 1 "$REPO" "$APP_DIR" >/dev/null 2>&1 || die "git clone 失败，检查网络或仓库地址"
 fi
 
+# root 操作 quant 属主的仓库会被 git 拒绝（dubious ownership）
+git config --global --add safe.directory "$APP_DIR" 2>/dev/null || true
+git -C "$APP_DIR" config http.version HTTP/1.1 2>/dev/null || true
+
 mkdir -p "$APP_DIR/data"
 touch "$LOG_FILE"
 
