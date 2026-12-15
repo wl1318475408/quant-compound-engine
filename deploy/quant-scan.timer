@@ -1,0 +1,10 @@
+[Unit]
+Description=每个交易日 15:40 触发全市场扫描
+
+[Timer]
+OnCalendar=Mon..Fri 15:40
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

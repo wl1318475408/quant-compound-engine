@@ -82,9 +82,14 @@ chown quant:quant "$LOG_FILE"
 
 log "注册 systemd 服务（开机自启 + 崩溃自动重启）"
 install -m 644 "$APP_DIR/deploy/quant-engine.service" "/etc/systemd/system/$SERVICE.service"
+install -m 644 "$APP_DIR/deploy/quant-scan.service" "/etc/systemd/system/quant-scan.service"
+install -m 644 "$APP_DIR/deploy/quant-scan.timer" "/etc/systemd/system/quant-scan.timer"
 systemctl daemon-reload
 systemctl enable "$SERVICE" >/dev/null 2>&1 || true
 systemctl restart "$SERVICE"
+systemctl enable --now quant-scan.timer >/dev/null 2>&1 \
+  && log "已启用收盘扫描定时器（交易日 15:40 扫全市场）" \
+  || warn "定时器启用失败，可手动：systemctl enable --now quant-scan.timer"
 sleep 2
 
 systemctl is-active --quiet "$SERVICE" || {

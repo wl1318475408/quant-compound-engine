@@ -1,0 +1,16 @@
+[Unit]
+Description=Quant Engine 全市场收盘扫描（五因子评分）
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=quant
+Group=quant
+WorkingDirectory=/opt/quant-engine
+EnvironmentFile=-/etc/quant-engine.env
+Environment=DATA_DIR=/opt/quant-engine/data
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=3600
+ExecStart=/usr/bin/python3 /opt/quant-engine/tools/scan_all.py --workers 4 --delay 0.08

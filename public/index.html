@@ -216,6 +216,34 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 .toast.show{transform:translate(-50%,0)}
 .toast.ok{border-color:rgba(14,203,129,.5);color:#4bdca9}
 .toast.err{border-color:rgba(246,70,93,.5);color:#ff8494}
+/* 全市场行情 */
+.mkt-bar{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-bottom:11px}
+.mkt-search{position:relative;flex:0 0 250px}
+.mkt-search input{width:100%;background:var(--bg);border:1px solid var(--line2);color:var(--txt);
+  border-radius:9px;padding:8px 11px 8px 29px;font-size:12.5px;outline:none;font-family:inherit}
+.mkt-search input:focus{border-color:rgba(76,141,255,.7)}
+.mkt-search i{position:absolute;left:9px;top:7px;color:var(--txt3);font-size:13px;font-style:normal}
+.mkt-res{position:absolute;left:0;right:0;top:37px;background:var(--panel2);border:1px solid var(--line2);
+  border-radius:10px;box-shadow:0 18px 44px rgba(0,0,0,.55);max-height:310px;overflow:auto;z-index:60;display:none}
+.mkt-res.show{display:block}
+.mkt-res .it{display:flex;gap:8px;align-items:baseline;padding:8px 11px;cursor:pointer;border-bottom:1px solid rgba(31,41,55,.6)}
+.mkt-res .it:hover{background:rgba(76,141,255,.1)}
+.mkt-res .it b{font-size:12.5px;font-weight:600}
+.mkt-res .it span{font-size:10.5px;color:var(--txt3)}
+.mkt-res .it em{margin-left:auto;font-style:normal;font-size:11.5px}
+.mkt-tabs{display:flex;gap:5px;flex-wrap:wrap}
+.mkt-tab{font-size:11.5px;padding:6px 11px;border-radius:8px;border:1px solid var(--line2);color:var(--txt2);
+  cursor:pointer;background:transparent;font-family:inherit;transition:.15s;white-space:nowrap}
+.mkt-tab:hover{color:var(--txt)}
+.mkt-tab.on{background:rgba(76,141,255,.14);border-color:rgba(76,141,255,.55);color:#a9c6ff}
+.fresh{font-size:10.5px;color:var(--txt3);margin-left:auto;white-space:nowrap}
+.pager{display:flex;gap:7px;align-items:center;justify-content:flex-end;margin-top:11px;font-size:11.5px;color:var(--txt2)}
+.pager button{border:1px solid var(--line2);background:var(--panel);color:var(--txt2);border-radius:8px;
+  padding:5px 11px;font-size:11.5px;cursor:pointer;font-family:inherit}
+.pager button:hover{color:var(--txt);border-color:var(--line)}
+.pager button:disabled{opacity:.4;cursor:not-allowed}
+#mktTbl tbody tr.flash{animation:mkFlash .6s ease-out}
+@keyframes mkFlash{from{background:rgba(76,141,255,.16)}to{background:transparent}}
 ::-webkit-scrollbar{width:8px;height:8px}
 ::-webkit-scrollbar-thumb{background:#27303f;border-radius:5px}
 </style>
@@ -230,7 +258,7 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
     <div class="hd-meta">
       <div class="chip live"><span class="dot"></span>行情实时推送 <b id="clock">--:--:--</b></div>
       <div class="chip">最新交易日 <b id="hdDate">—</b></div>
-      <div class="chip">标的池 <b id="hdCount">—</b></div>
+      <div class="chip">全市场 <b id="hdCount">—</b></div>
       <div class="chip" id="userChip">未登录</div>
       <button class="btn ghost" id="logout">退出</button>
     </div>
@@ -269,9 +297,45 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
     </div>
   </section>
 
+  <!-- 全市场行情 -->
+  <section>
+    <div class="sec-hd"><h2>全市场行情 · 沪深京 A 股</h2><p id="mktMeta">连接行情源…</p></div>
+    <div class="mkt-bar">
+      <div class="mkt-search">
+        <i>⌕</i>
+        <input id="mktQ" placeholder="搜索代码 / 名称：600519、茅台、688…" autocomplete="off">
+        <div class="mkt-res" id="mktRes"></div>
+      </div>
+      <div class="mkt-tabs" id="mktTabs">
+        <button class="mkt-tab on" data-sort="change_pct" data-order="desc">涨幅榜</button>
+        <button class="mkt-tab" data-sort="change_pct" data-order="asc">跌幅榜</button>
+        <button class="mkt-tab" data-sort="amount" data-order="desc">成交额</button>
+        <button class="mkt-tab" data-sort="turnover" data-order="desc">换手率</button>
+        <button class="mkt-tab" data-sort="total_cap" data-order="desc">总市值</button>
+        <button class="mkt-tab" data-sort="pb" data-order="asc">市净率最低</button>
+      </div>
+      <span class="chip">全市场 <b id="mktCount">—</b></span>
+      <span class="fresh" id="mktFresh">—</span>
+    </div>
+    <div class="tbl-wrap">
+      <table id="mktTbl" style="min-width:1010px">
+        <thead><tr>
+          <th>代码</th><th>名称</th><th>最新价</th><th>涨跌</th><th>涨跌幅</th>
+          <th>成交额</th><th>换手率</th><th>市盈率</th><th>总市值</th><th>行情时间</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="pager">
+      <span id="mktPageInfo">—</span>
+      <button id="mktPrev">上一页</button>
+      <button id="mktNext">下一页</button>
+    </div>
+  </section>
+
   <!-- PICKS -->
   <section>
-    <div class="sec-hd"><h2>推荐组合 · Top 5</h2><p>评分加权 · 按整手门槛适配 · 点卡片看 K 线</p></div>
+    <div class="sec-hd"><h2>推荐组合 · Top 5</h2><p id="picksMeta">全市场扫描评分加权 · 按整手门槛适配 · 点卡片看 K 线</p></div>
     <div class="picks" id="picks"></div>
     <div class="note" id="excluded"></div>
   </section>
@@ -304,7 +368,8 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 
   <!-- MATRIX -->
   <section>
-    <div class="sec-hd"><h2>全池评分矩阵</h2><p>点表头排序 · 点行切换图表</p></div>
+    <div class="sec-hd"><h2>全市场评分矩阵</h2><p id="scanMeta">收盘扫描 · 读取中…</p>
+      <button class="btn ghost" id="scanBtn" style="display:none;margin-left:10px">立即扫描</button></div>
     <div class="tbl-wrap">
       <table id="matrix">
         <thead><tr>
@@ -523,7 +588,8 @@ const $ = s => document.querySelector(s);
 const TOKEN = localStorage.getItem('qc_token');
 if (!TOKEN) location.replace('/');
 const UP = '#f6465d', DOWN = '#0ecb81';
-const state = { tgt: 1000, maxW: 26, init: 100000, sel: null, data: null, acc: null, side: 'buy', cur: null };
+const state = { tgt: 1000, maxW: 26, init: 100000, sel: null, data: null, acc: null,
+  side: 'buy', cur: null, scan: null, scanStatus: null, admin: false };
 
 const fmt = (n, d = 2) => n == null || isNaN(n) ? '—' : Number(n).toLocaleString('zh-CN', { minimumFractionDigits: d, maximumFractionDigits: d });
 const money = n => '¥' + Math.round(n || 0).toLocaleString('zh-CN');
@@ -542,10 +608,19 @@ async function api(path, opt) {
 }
 
 /* ---------- 组合 ---------- */
+/* 全市场扫描结果 + 策略池 + 按需分析过的个股，按代码去重（完整数据优先） */
+function allRows() {
+  if (!state.data) return [];
+  const map = new Map();
+  ((state.scan && state.scan.rows) || []).forEach(s => map.set(s.code, s));
+  state.data.stocks.forEach(s => map.set(s.code, s));
+  return [...map.values()];
+}
+
 function portfolio() {
   const cap = Math.max(10000, (state.acc ? state.acc.total_asset : state.init));
   const maxRatio = state.maxW / 100, budget = cap * maxRatio;
-  const ranked = [...state.data.stocks].sort((a, b) => b.score.total - a.score.total);
+  const ranked = allRows().sort((a, b) => b.score.total - a.score.total);
   let picks = ranked.filter(s => s.plan.candidate && s.plan.lot_cost <= budget).slice(0, 5);
   if (picks.length < 3) picks = ranked.filter(s => s.plan.lot_cost <= cap).slice(0, 5);
 
@@ -721,10 +796,33 @@ function renderSalary(cap) {
 
 /* ---------- 图表 ---------- */
 let chart, radar, chart2;
-function select(code) {
+
+/* 扫描榜/搜索结果只有评分与交易计划，画K线前按需补全完整指标序列 */
+async function ensureFull(code) {
+  const hit = state.data && state.data.stocks.find(x => x.code === code);
+  if (hit && hit.dates) return hit;
+  try {
+    const a = await api('/api/analyze?code=' + encodeURIComponent(code));
+    state.data.stocks = state.data.stocks.filter(x => x.code !== code).concat([a]);
+    return a;
+  } catch (e) {
+    toast(a_tip(e), 'err');
+    return null;
+  }
+}
+
+function a_tip(e) {
+  const m = e && e.message ? e.message : '该标的暂时取不到日K数据';
+  return m.length > 42 ? '这只票取不到日K（可能上市不足 70 个交易日）' : m;
+}
+
+async function select(code, scroll) {
   state.sel = code;
   document.querySelectorAll('.pick').forEach(e => e.classList.toggle('active', e.dataset.code === code));
   document.querySelectorAll('#matrix tbody tr').forEach(e => e.classList.toggle('sel', e.dataset.code === code));
+  if (scroll) $('#kline').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const full = await ensureFull(code);
+  if (!full) return;
   drawKline(code); drawSide(code);
 }
 
@@ -836,7 +934,7 @@ function drawSide(code) {
 let sortKey = 'total', sortAsc = false;
 function renderMatrix() {
   if (!state.data) return;
-  const rows = state.data.stocks.map((s, i) => ({
+  const rows = allRows().map((s, i) => ({
     rank: i + 1, name: s.name, code: s.code, sector: s.sector, close: s.last.close,
     chg: s.last.chg, ret20: s.last.ret20, ret60: s.last.ret60, trend: s.score.trend,
     momentum: s.score.momentum, timing: s.score.timing, volume: s.score.volume,
@@ -894,8 +992,8 @@ function renderCompound(cap) {
 }
 
 /* ---------- 交易 ---------- */
-function openTrade(code, side) {
-  const s = state.data.stocks.find(x => x.code === code);
+async function openTrade(code, side) {
+  const s = await ensureFull(code);
   if (!s) return;
   state.cur = s; state.side = side;
   $('#drawer').classList.add('show'); $('#mask').classList.add('show');
@@ -1051,9 +1149,11 @@ async function submitOrder(ticket) {
 /* ---------- 数据加载 ---------- */
 async function loadPool(force) {
   const d = await api('/api/pool' + (force ? '?refresh=1' : ''));
+  const keep = (state.data ? state.data.stocks : []).filter(
+    x => x.dates && !d.stocks.some(y => y.code === x.code));
   state.data = d;
+  state.data.stocks = d.stocks.concat(keep);
   $('#hdDate').textContent = (d.meta.last_trade_date || '').replace(/-/g, '.');
-  $('#hdCount').textContent = d.meta.count + ' 只';
   $('#ftTime').textContent = '更新于 ' + d.meta.generated_at;
   renderAll(); renderMatrix();
   if (state.sel) { drawKline(state.sel); drawSide(state.sel); }
@@ -1080,15 +1180,16 @@ async function loadMe() {
   } catch (e) { /* 401 已处理 */ }
 }
 
-/* 实时刷新：5 秒 */
+/* 实时刷新：5 秒（评分按日K每日重算，价格走秒级轮询） */
 let tickTimer = null;
 async function refreshQuotes() {
+  if (document.hidden) return;
   try {
-    const codes = (state.data ? state.data.stocks.map(s => s.code) : []);
-    if (!codes.length) return;
-    const r = await api('/api/quotes?codes=' + codes.join(','));
+    const rows = allRows().slice(0, 40);
+    if (!rows.length) return;
+    const r = await api('/api/quotes?codes=' + rows.map(s => s.code).join(','));
     let changed = false;
-    state.data.stocks.forEach(s => {
+    rows.forEach(s => {
       const q = r.quotes[s.code];
       if (!q) return;
       s.last.close = q.price || s.last.close;
@@ -1099,6 +1200,130 @@ async function refreshQuotes() {
     if (changed) { renderAll(); renderMatrix(); }
   } catch (e) { /* 静默 */ }
 }
+
+/* ---------- 全市场行情（服务端排序分页 · 5 秒轮询） ---------- */
+const mkt = { page: 1, size: 20, sort: 'change_pct', order: 'desc', total: 0, pages: 0, at: 0 };
+
+function isST(name) { return /^\*?ST/i.test(name || ''); }
+
+function mktRow(r) {
+  const c = colorOf(r.change_pct);
+  return `<tr data-mcode="${r.code}">
+    <td class="num" style="color:var(--txt3)">${r.code}</td>
+    <td><b>${r.name}</b>${isST(r.name) ? '<span class="tag hold" style="font-size:9px;margin-left:4px">ST</span>' : ''}</td>
+    <td class="num" style="color:${c}">${fmt(r.price)}</td>
+    <td class="num" style="color:${c}">${r.change == null ? '—' : fmt(r.change)}</td>
+    <td class="num" style="color:${c}">${pct(r.change_pct)}</td>
+    <td class="num">${money(r.amount)}</td>
+    <td class="num">${r.turnover == null ? '—' : fmt(r.turnover) + '%'}</td>
+    <td class="num">${r.pe && r.pe > 0 ? fmt(r.pe, 1) : '—'}</td>
+    <td class="num">${r.total_cap ? fmt(r.total_cap, 0) + ' 亿' : '—'}</td>
+    <td class="num" style="color:var(--txt3)">${r.ts || '—'}</td>
+  </tr>`;
+}
+
+async function loadMarket() {
+  try {
+    const d = await api('/api/market?page=' + mkt.page + '&size=' + mkt.size +
+      '&sort=' + mkt.sort + '&order=' + mkt.order);
+    mkt.total = d.total; mkt.pages = d.pages; mkt.at = Date.now();
+    $('#hdCount').textContent = Number(d.total).toLocaleString('zh-CN') + ' 只';
+    $('#mktCount').textContent = Number(d.total).toLocaleString('zh-CN') + ' 只';
+    $('#mktMeta').textContent = d.source + ' · ' + d.updated.slice(11) + ' 刷新 · 点行看K线与评分';
+    $('#mktPageInfo').textContent = '第 ' + d.page + ' / ' + d.pages + ' 页 · 每页 ' + d.size + ' 条';
+    $('#mktPrev').disabled = d.page <= 1;
+    $('#mktNext').disabled = d.page >= d.pages;
+    const tb = $('#mktTbl tbody');
+    tb.innerHTML = d.rows.map(mktRow).join('') ||
+      '<tr><td colspan="10" style="text-align:center;color:var(--txt3);padding:22px">暂无数据</td></tr>';
+    tb.querySelectorAll('[data-mcode]').forEach(tr => tr.onclick = () => select(tr.dataset.mcode, true));
+    updateMktFresh();
+  } catch (e) {
+    $('#mktMeta').textContent = '行情源暂时不可用：' + e.message;
+  }
+}
+
+function updateMktFresh() {
+  if (!mkt.at) return;
+  const s = Math.max(0, Math.round((Date.now() - mkt.at) / 1000));
+  $('#mktFresh').textContent = '5 秒自动刷新 · ' + s + ' 秒前更新';
+}
+setInterval(updateMktFresh, 1000);
+
+$('#mktTabs').querySelectorAll('.mkt-tab').forEach(b => b.onclick = () => {
+  $('#mktTabs').querySelectorAll('.mkt-tab').forEach(x => x.classList.remove('on'));
+  b.classList.add('on');
+  mkt.sort = b.dataset.sort; mkt.order = b.dataset.order; mkt.page = 1;
+  loadMarket();
+});
+$('#mktPrev').onclick = () => { if (mkt.page > 1) { mkt.page--; loadMarket(); } };
+$('#mktNext').onclick = () => { if (mkt.page < mkt.pages) { mkt.page++; loadMarket(); } };
+
+let searchTimer = null;
+$('#mktQ').oninput = e => {
+  const q = e.target.value.trim();
+  clearTimeout(searchTimer);
+  if (!q) { $('#mktRes').classList.remove('show'); return; }
+  searchTimer = setTimeout(() => doSearch(q), 260);
+};
+$('#mktQ').onkeydown = e => {
+  if (e.key !== 'Enter') return;
+  const first = $('#mktRes').querySelector('[data-scode]');
+  if (first) { $('#mktRes').classList.remove('show'); select(first.dataset.scode, true); }
+};
+document.addEventListener('click', e => {
+  if (!e.target.closest('.mkt-search')) $('#mktRes').classList.remove('show');
+});
+
+async function doSearch(q) {
+  try {
+    const d = await api('/api/search?q=' + encodeURIComponent(q));
+    const box = $('#mktRes');
+    box.innerHTML = d.rows.length ? d.rows.map(r => {
+      const c = colorOf(r.change_pct);
+      return `<div class="it" data-scode="${r.code}">
+        <b>${r.name}</b><span>${r.code}</span>
+        <em class="num" style="color:${c}">${r.price ? fmt(r.price) + '　' + pct(r.change_pct) : '停牌/无价'}</em>
+      </div>`;
+    }).join('') : '<div class="it" style="color:var(--txt3)">没有匹配的标的</div>';
+    box.classList.add('show');
+    box.querySelectorAll('[data-scode]').forEach(el => el.onclick = () => {
+      box.classList.remove('show'); $('#mktQ').value = '';
+      select(el.dataset.scode, true);
+    });
+  } catch (e) { /* 静默 */ }
+}
+
+/* ---------- 全市场收盘扫描榜单 ---------- */
+async function loadScan() {
+  try {
+    const d = await api('/api/scan/top?n=200');
+    state.scan = d;
+    state.scanStatus = await api('/api/scan/status');
+    renderScanMeta();
+    if (d.rows.length) { renderAll(); renderMatrix(); }
+  } catch (e) { /* 静默 */ }
+}
+
+function renderScanMeta() {
+  const d = state.scan || {}, st = state.scanStatus || {};
+  const done = st.done || d.scanned || 0, total = st.total || d.total || 0;
+  const parts = [d.date ? ('扫描 ' + d.date) : '今日尚未扫描'];
+  if (total) parts.push('已评 ' + Number(done).toLocaleString('zh-CN') + ' / ' + Number(total).toLocaleString('zh-CN') + ' 只');
+  if (st.running) parts.push('正在扫描…' + (st.started ? '（' + st.started.slice(11) + ' 开始）' : ''));
+  else if (d.finished_at) parts.push('完成于 ' + d.finished_at.slice(5));
+  if (state.admin) $('#scanBtn').style.display = '';
+  $('#scanMeta').textContent = parts.join(' · ') + ' · 点表头排序 / 点行看K线';
+}
+
+$('#scanBtn').onclick = async () => {
+  if (!confirm('立即扫描全市场（约 5600 只，数分钟，断点续跑）？扫描期间站点照常可用。')) return;
+  try {
+    const r = await api('/api/scan/start', { body: {} });
+    toast(r.started ? '扫描已启动，可继续使用站点' : (r.reason || '已在扫描中'), r.started ? 'ok' : 'err');
+    setTimeout(loadScan, 4000);
+  } catch (e) { toast(e.message, 'err'); }
+};
 
 $('#inTgt').oninput = e => { state.tgt = Math.max(0, +e.target.value || 0); localStorage.setItem('qc_tgt', state.tgt); renderAll(); };
 $('#inMax').oninput = e => { state.maxW = +e.target.value; renderAll(); };
@@ -1201,8 +1426,10 @@ function renderWatch() {
 async function loadAccess() {
   try {
     const d = await api('/api/access');
+    state.admin = !!d.admin;
     if (!d.admin) { $('#accessSec').style.display = 'none'; return; }
     $('#accessSec').style.display = '';
+    if (state.admin) $('#scanBtn').style.display = '';
     const info = d.info || {};
     $('#accMeta').textContent = '共 ' + (info.count || 0) + ' 个可用手机号'
       + (info.updated_at ? ' · 更新于 ' + info.updated_at.slice(5) : '');
@@ -1316,12 +1543,16 @@ $('#accAdd').onclick = async () => {
   await loadWatch();
   await loadAccess();
   await loadPool(true);
+  await loadScan();
+  await loadMarket();
   setInterval(loadWatch, 30000);
   setInterval(() => {
     const d = new Date();
     $('#clock').textContent = d.toTimeString().slice(0, 8);
   }, 1000);
   tickTimer = setInterval(refreshQuotes, 5000);
+  setInterval(loadMarket, 5000);
+  setInterval(loadScan, 60000);
   setInterval(() => loadPool(false), 120000);
 })();
 </script>

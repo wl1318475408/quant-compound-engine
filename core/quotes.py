@@ -115,8 +115,20 @@ def _parse_sina(sym, payload):
 
 
 def fetch_quotes(codes):
-    """批量实时快照，返回 {display_code: quote}"""
-    syms = [norm(c) for c in codes]
+    """批量实时快照，返回 {display_code: quote}；超过 60 只自动分块请求"""
+    syms, seen = [], set()
+    for c in codes:
+        s = norm(c)
+        if s not in seen:
+            seen.add(s)
+            syms.append(s)
+    out = {}
+    for i in range(0, len(syms), 60):
+        out.update(_fetch_batch(syms[i:i + 60]))
+    return out
+
+
+def _fetch_batch(syms):
     now = time.time()
     out, miss = {}, []
     with _lock:
@@ -167,7 +179,11 @@ def fetch_quotes(codes):
 
 
 def fetch_kline(code, days=300):
-    """日K前复权，返回 (dates, open, high, low, close, volume[手])"""
+    """日K前复权，返回 (dates, open, high, low, close, volume[手])
+
+    依次尝试腾讯（前复权）-> 东财（前复权）-> 新浪（不复权，兜底北交所/新股），
+    任一源返回的样本不足 70 根就换下一个，保证全市场扫描时不因单源抖动漏票。
+    """
     sym = norm(code)
     now = time.time()
     with _lock:
@@ -175,6 +191,22 @@ def fetch_kline(code, days=300):
         if hit and now - hit[0] < KLINE_TTL and len(hit[1][0]) >= min(days, 120):
             return hit[1]
 
+    err = None
+    for fn in (_kline_tencent, _kline_eastmoney, _kline_sina):
+        try:
+            data = fn(sym, days)
+        except Exception as e:
+            err = e
+            continue
+        if data and len(data[4]) >= 70:
+            with _lock:
+                _k_cache[sym] = (now, data)
+            return data
+        err = err or RuntimeError("%s 日K样本不足（%d 根）" % (sym, len(data[4]) if data else 0))
+    raise RuntimeError("未获取到 %s 的日K数据：%s" % (sym, err))
+
+
+def _kline_tencent(sym, days):
     url = ("https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=%s,day,,,%d,qfq"
            % (sym, max(days, 120)))
     raw = _http(url).decode("utf-8", "ignore")
@@ -195,7 +227,53 @@ def fetch_kline(code, days=300):
             v.append(float(r[5]))
         except (ValueError, IndexError):
             continue
-    data = (dates, o, h, l, c, v)
-    with _lock:
-        _k_cache[sym] = (now, data)
-    return data
+    if len(c) < 10:
+        raise RuntimeError("腾讯日K样本不足：%s" % sym)
+    return dates, o, h, l, c, v
+
+
+def _kline_eastmoney(sym, days):
+    secid = ("1." if sym.startswith("sh") else "0.") + sym[2:]
+    url = ("https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=%s"
+           "&fields1=f1,f2,f3&fields2=f51,f52,f53,f54,f55,f56&klt=101&fqt=1&lmt=%d"
+           % (secid, max(days, 120)))
+    raw = _http(url).decode("utf-8", "ignore")
+    node = (json.loads(raw).get("data") or {})
+    rows = node.get("klines") or []
+    if not rows:
+        raise RuntimeError("未获取到 %s 的日K数据" % sym)
+    dates, o, h, l, c, v = [], [], [], [], [], []
+    for r in rows[-days:]:
+        f = r.split(",")
+        try:
+            dates.append(f[0])
+            o.append(float(f[1]))
+            c.append(float(f[2]))
+            h.append(float(f[3]))
+            l.append(float(f[4]))
+            v.append(float(f[5]))
+        except (ValueError, IndexError):
+            continue
+    return dates, o, h, l, c, v
+
+
+def _kline_sina(sym, days):
+    """新浪日K兜底（不复权）：北交所与新股在腾讯/东财常常取不到"""
+    url = ("https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData"
+           "?symbol=%s&scale=240&ma=no&datalen=%d" % (sym, max(days, 120)))
+    raw = _http(url, referer="https://finance.sina.com.cn").decode("utf-8", "ignore")
+    rows = json.loads(raw or "[]")
+    if not rows:
+        raise RuntimeError("新浪未返回 %s 的日K" % sym)
+    dates, o, h, l, c, v = [], [], [], [], [], []
+    for r in rows[-days:]:
+        try:
+            dates.append(r["day"])
+            o.append(float(r["open"]))
+            h.append(float(r["high"]))
+            l.append(float(r["low"]))
+            c.append(float(r["close"]))
+            v.append(float(r["volume"]) / 100.0)     # 股 -> 手
+        except (KeyError, ValueError):
+            continue
+    return dates, o, h, l, c, v

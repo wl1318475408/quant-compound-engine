@@ -18,7 +18,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from core import access, auth, broker, indicators, notify, quotes, watch  # noqa: E402
+from core import (access, auth, broker, indicators, notify, quotes,  # noqa: E402
+                  screen, universe, watch)
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 PUBLIC = os.path.join(BASE, "public")
@@ -37,6 +38,48 @@ POOL_NAMES = {c: (n, s) for c, n, s in POOL}
 
 _analysis_cache = {"date": "", "ts": 0, "data": None}
 _cache_lock = threading.Lock()
+
+_onepiece = {}
+_onepiece_lock = threading.Lock()
+
+
+def analyze_one(code):
+    """按需分析任意一只 A 股（全市场搜索/点击进来时用），结果缓存 60 秒"""
+    sym = quotes.norm(code)
+    code = quotes.display_code(sym)
+    now = time.time()
+    with _onepiece_lock:
+        hit = _onepiece.get(code)
+        if hit and now - hit[0] < 60:
+            return hit[1]
+
+    live = {}
+    try:
+        live = quotes.fetch_quotes([code])
+    except Exception:
+        pass
+    q = live.get(code) or {}
+    info = universe.lookup(code)
+    name = info.get("name") or q.get("name") or code
+    sector = info.get("sector") or ""
+
+    dates, o, h, l, c, v = quotes.fetch_kline(code, 300)
+    stock = indicators.analyze(code, name, sector, dates, o, h, l, c, v)
+    if q:
+        if q.get("price"):
+            stock["last"]["close"] = q["price"]
+        stock["last"]["chg"] = q.get("change_pct") or stock["last"]["chg"]
+        stock["last"]["open"] = q.get("open") or stock["last"]["open"]
+        stock["last"]["high"] = q.get("high") or stock["last"]["high"]
+        stock["last"]["low"] = q.get("low") or stock["last"]["low"]
+        stock["quote"] = q
+        if stock["plan"].get("lot_cost") and q.get("price"):
+            stock["plan"]["lot_cost"] = round(q["price"] * 100, 0)
+    with _onepiece_lock:
+        if len(_onepiece) > 800:
+            _onepiece.clear()
+        _onepiece[code] = (now, stock)
+    return stock
 
 
 def build_analysis(force=False):
@@ -155,6 +198,54 @@ class Handler(BaseHTTPRequestHandler):
                     return self._err("未登录", 401)
                 force = qs.get("refresh", ["0"])[0] == "1"
                 return self._json({"ok": True, "data": build_analysis(force)})
+            if path == "/api/universe":
+                if not self._phone():
+                    return self._err("未登录", 401)
+                return self._json({"ok": True, "data": universe.ensure(background=True)})
+            if path == "/api/market":
+                if not self._phone():
+                    return self._err("未登录", 401)
+                return self._json({"ok": True, "data": universe.market_page(
+                    page=qs.get("page", ["1"])[0],
+                    size=qs.get("size", ["20"])[0],
+                    sort=qs.get("sort", ["change_pct"])[0],
+                    order=qs.get("order", ["desc"])[0],
+                )})
+            if path == "/api/search":
+                if not self._phone():
+                    return self._err("未登录", 401)
+                kw = qs.get("q", [""])[0]
+                limit = max(1, min(50, int(qs.get("limit", ["20"])[0] or 20)))
+                rows = universe.search(kw, limit)
+                if rows:
+                    try:
+                        live = quotes.fetch_quotes([r["code"] for r in rows])
+                    except Exception:
+                        live = {}
+                    for r in rows:
+                        q = live.get(r["code"])
+                        if q:
+                            r["price"] = q["price"]
+                            r["change_pct"] = q["change_pct"]
+                            r["amount"] = q["amount"]
+                            r["turnover"] = q["turnover"]
+                return self._json({"ok": True, "data": {"q": kw, "count": len(rows), "rows": rows}})
+            if path == "/api/analyze":
+                if not self._phone():
+                    return self._err("未登录", 401)
+                code = qs.get("code", [""])[0]
+                if not code:
+                    return self._err("缺少 code 参数", 400)
+                return self._json({"ok": True, "data": analyze_one(code)})
+            if path == "/api/scan/top":
+                if not self._phone():
+                    return self._err("未登录", 401)
+                n = int(qs.get("n", ["100"])[0] or 100)
+                return self._json({"ok": True, "data": screen.top(n)})
+            if path == "/api/scan/status":
+                if not self._phone():
+                    return self._err("未登录", 401)
+                return self._json({"ok": True, "data": screen.status()})
             if path == "/api/kline":
                 if not self._phone():
                     return self._err("未登录", 401)
@@ -301,6 +392,15 @@ class Handler(BaseHTTPRequestHandler):
                     return self._err("登录已过期", 401)
                 return self._json({"ok": True, "data": notify.test(phone)})
 
+            if path == "/api/scan/start":
+                phone = self._phone()
+                if not phone:
+                    return self._err("登录已过期", 401)
+                if not access.is_admin(phone):
+                    return self._err("只有管理员可以触发全市场扫描", 403)
+                limit = b.get("limit")
+                return self._json({"ok": True, "data": screen.start_async(limit)})
+
             if path == "/api/order":
                 phone = self._phone()
                 if not phone:
@@ -342,10 +442,12 @@ def main():
     a = ap.parse_args()
     srv = ThreadingHTTPServer((a.host, a.port), Handler)
     watch.start()
+    threading.Thread(target=universe.ensure, kwargs={"background": True}, daemon=True).start()
     print("=" * 62)
     print("  复利引擎 Quant Compound Engine · 本地服务已启动")
     print("  地址: http://%s:%d" % (a.host, a.port))
-    print("  模式: 行情=腾讯财经L1延时 | 交易=平台内模拟撮合 | 登录=手机号+人脸")
+    print("  模式: 行情=腾讯/东财L1延时 | 交易=平台内模拟撮合 | 登录=手机号+人脸")
+    print("  全市场: 标的清单后台预热（约 5900 只），扫描结果见 data/scan.json")
     print("  盯盘: 交易时段每 %d 秒刷新持仓，触发止损/止盈即推送微信（WATCH_POLL 可改）" % watch.CFG["poll"])
     print("  可用环境变量: DEV_MODE=1 PORT HOST DATA_DIR WATCH_POLL")
     print("=" * 62)
