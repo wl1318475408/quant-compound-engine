@@ -246,6 +246,52 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 @keyframes mkFlash{from{background:rgba(76,141,255,.16)}to{background:transparent}}
 ::-webkit-scrollbar{width:8px;height:8px}
 ::-webkit-scrollbar-thumb{background:#27303f;border-radius:5px}
+/* 新手结论区 */
+.easy{border:1px solid rgba(76,141,255,.35);border-radius:18px;padding:20px 22px;
+  background:linear-gradient(160deg,rgba(76,141,255,.12),rgba(18,24,34,.92) 60%)}
+.easy-hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.easy-hd h2{font-size:19px;font-weight:700;letter-spacing:.4px}
+.easy-hd .badge{font-size:10.5px;padding:3px 9px;border-radius:999px;
+  background:rgba(0,212,255,.14);color:#7fe3ff;border:1px solid rgba(0,212,255,.3)}
+.easy-q{font-size:12.5px;color:var(--txt2);margin-top:7px;line-height:1.8}
+.easy-q b{color:var(--txt)}
+.easy-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:14px;margin-top:14px}
+@media(max-width:980px){.easy-grid{grid-template-columns:1fr}}
+.easy-box{border:1px solid var(--line);border-radius:14px;background:rgba(10,13,20,.55);padding:14px 16px}
+.easy-box .t{font-size:11.5px;color:var(--txt3);letter-spacing:.3px;margin-bottom:9px;
+  display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.easy-box .t b{color:var(--txt);font-size:13.5px}
+.pick-now{display:flex;flex-direction:column;gap:9px}
+.pn{display:flex;gap:11px;align-items:flex-start;padding:11px 12px;border:1px solid var(--line);
+  border-radius:11px;background:var(--panel);cursor:pointer;transition:.15s}
+.pn:hover{border-color:var(--line2);transform:translateY(-1px)}
+.pn .rk{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font-size:11px;
+  font-weight:700;background:rgba(76,141,255,.16);color:#8ab4ff;flex:0 0 auto;margin-top:2px}
+.pn .nm{flex:1;min-width:0}
+.pn .nm>b{font-size:14.5px}
+.pn .nm>span{display:block;font-size:10.5px;color:var(--txt3);margin-top:1px}
+.pn .act{flex:0 0 auto;text-align:right}
+.easy-tag{display:inline-block;font-size:11px;font-weight:700;padding:4px 9px;border-radius:8px;white-space:nowrap}
+.easy-tag.buy{background:rgba(246,70,93,.16);color:#ff8494;border:1px solid rgba(246,70,93,.32)}
+.easy-tag.wait{background:rgba(240,185,11,.14);color:#f0c95b;border:1px solid rgba(240,185,11,.3)}
+.easy-tag.hold{background:rgba(139,155,180,.14);color:#a9b8cc;border:1px solid rgba(139,155,180,.28)}
+.easy-tag.avoid{background:rgba(14,203,129,.12);color:#4bdca9;border:1px solid rgba(14,203,129,.26)}
+.pn-why{font-size:11px;color:var(--txt2);line-height:1.55;margin-top:3px}
+.pn-plan{display:flex;gap:13px;font-size:10.5px;color:var(--txt3);margin-top:4px;flex-wrap:wrap}
+.pn-plan b{color:var(--txt);font-weight:600}
+.pnl-big{font-size:30px;font-weight:800;letter-spacing:-.6px;line-height:1.25}
+.pnl-sub{font-size:11.5px;color:var(--txt2);margin-top:3px;line-height:1.75}
+.pnl-rows{margin-top:10px;display:flex;flex-direction:column;gap:7px;max-height:250px;overflow:auto}
+.pr-row{display:flex;gap:8px;align-items:center;font-size:11.5px;padding:7px 9px;
+  border:1px solid var(--line);border-radius:9px;background:var(--panel2)}
+.pr-row .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pr-row .v{font-weight:700;white-space:nowrap}
+.pr-row .a{font-size:10.5px;color:var(--txt3);white-space:nowrap}
+.easy-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+@media(max-width:820px){.easy-steps{grid-template-columns:1fr}}
+.step{border:1px dashed var(--line2);border-radius:11px;padding:10px 12px;font-size:11.5px;
+  color:var(--txt2);line-height:1.7}
+.step b{color:var(--txt);display:block;font-size:12.5px;margin-bottom:3px}
 </style>
 </head>
 <body>
@@ -266,11 +312,42 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 </header>
 
 <div class="wrap">
+  <!-- 新手结论区 -->
+  <section class="easy" style="margin-top:20px">
+    <div class="easy-hd">
+      <h2>新手先看这里</h2>
+      <span class="badge">3 秒看清：买哪只 · 赚没赚 · 下一步做什么</span>
+    </div>
+    <div class="easy-q">
+      不用懂指标。左边告诉你<b>今天可以买哪只、大概多少钱买、亏到哪该卖、赚到哪先卖一半</b>；
+      右边告诉你<b>已经买的现在是赚还是亏、下一步该拿着还是处理</b>。
+    </div>
+    <div class="easy-grid">
+      <div class="easy-box">
+        <div class="t"><b>① 今天买什么</b><span id="easyBuyMeta">按全市场扫描评分排序</span></div>
+        <div class="pick-now" id="easyBuy">
+          <div class="pn"><div class="nm"><b>正在计算…</b><span>首次进入需要几秒</span></div></div>
+        </div>
+      </div>
+      <div class="easy-box">
+        <div class="t"><b>② 我买的赚了还是亏了</b><span id="easyPnlMeta">—</span></div>
+        <div class="pnl-big num" id="easyPnl">—</div>
+        <div class="pnl-sub" id="easyPnlSub">还没有登记持仓</div>
+        <div class="pnl-rows" id="easyPnlRows"></div>
+      </div>
+    </div>
+    <div class="easy-steps">
+      <div class="step"><b>第 1 步 · 选一只</b>只挑标着「可以买」的；写着「先等等」就先别下手，等价格回到建议买点。</div>
+      <div class="step"><b>第 2 步 · 按价买入</b>在券商 App 输代码，按「约 X 元」的价格挂单，一次买「建议股数」（100 股 = 1 手）。</div>
+      <div class="step"><b>第 3 步 · 两种卖法</b>跌到「亏到这就卖」无条件卖；涨到「赚到这就卖一半」先卖一半，剩下的跌破 20 日均线再清。</div>
+    </div>
+  </section>
+
   <!-- HERO -->
   <section style="margin-top:20px">
     <div class="hero">
       <div class="hero-card">
-        <div class="hero-title">Account &amp; Target</div>
+        <div class="hero-title">账户与目标 · 进阶设置</div>
         <div class="hero-main num">¥<span id="heroAsset">—</span><small>总资产</small> →
           <span id="heroMonthly" class="num">¥1,000</span><small>每月</small></div>
         <div class="hero-sub">
@@ -335,7 +412,7 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 
   <!-- PICKS -->
   <section>
-    <div class="sec-hd"><h2>推荐组合 · Top 5</h2><p id="picksMeta">全市场扫描评分加权 · 按整手门槛适配 · 点卡片看 K 线</p></div>
+    <div class="sec-hd"><h2>推荐组合 · Top 5（详细版）</h2><p id="picksMeta">全市场扫描评分加权 · 按整手门槛适配 · 点卡片看 K 线</p></div>
     <div class="picks" id="picks"></div>
     <div class="note" id="excluded"></div>
   </section>
@@ -368,7 +445,7 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 
   <!-- MATRIX -->
   <section>
-    <div class="sec-hd"><h2>全市场评分矩阵</h2><p id="scanMeta">收盘扫描 · 读取中…</p>
+    <div class="sec-hd"><h2>全市场评分矩阵（进阶）</h2><p id="scanMeta">收盘扫描 · 读取中…</p>
       <button class="btn ghost" id="scanBtn" style="display:none;margin-left:10px">立即扫描</button></div>
     <div class="tbl-wrap">
       <table id="matrix">
@@ -385,7 +462,7 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 
   <!-- ORDER -->
   <section>
-    <div class="sec-hd"><h2>组合执行单</h2><p>按整手折算股数 · 可直接下单（需人脸确认）</p></div>
+    <div class="sec-hd"><h2>组合执行单（进阶）</h2><p>按整手折算股数 · 可直接下单（需人脸确认）</p></div>
     <div class="tbl-wrap">
       <table id="order">
         <thead><tr>
@@ -401,7 +478,7 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 
   <!-- WATCH -->
   <section>
-    <div class="sec-hd"><h2>短线持仓监控 · 每分钟盯盘</h2><p id="wMeta">读取中…</p></div>
+    <div class="sec-hd"><h2>持仓登记与盯盘 · 买了就登记在这</h2><p id="wMeta">读取中…</p></div>
     <div class="panel" style="margin-bottom:13px">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <span class="chip">总资金 <b class="num" id="wCap">—</b></span>
@@ -687,6 +764,96 @@ function renderAll() {
   renderOrder(p.rows, invest, riskSum);
   renderSalary(p.cap);
   renderCompound(p.cap);
+  renderEasy(p);
+}
+
+/* ---------- 新手结论区（大白话） ---------- */
+function plainBuy(r) {
+  const s = r.s, pl = s.plan, price = s.last.close, sc = s.score.total;
+  if (sc < 55) return { tag: '先别买', cls: 'avoid', why: '走势偏弱（评分低于 55），等它转强再看' };
+  if (sc >= 72) {
+    if (price > pl.entry_high)
+      return { tag: '先等等', cls: 'wait', why: '评分很高，但现价 ' + fmt(price) + ' 高于理想买点，等回到 ' + fmt(pl.entry_high) + ' 附近再买' };
+    return { tag: '可以买', cls: 'buy', why: '现价在理想买点区间内，趋势与资金都偏多' };
+  }
+  return { tag: '小仓试', cls: 'hold', why: '评分 55~71，方向一般，最多小仓练手，跌破止损就走' };
+}
+
+function renderEasy(p) {
+  const box = $('#easyBuy');
+  if (!box) return;
+  p = (state.data && (p || portfolio())) || null;
+  if (!p) {
+    box.innerHTML = '<div class="pn"><div class="nm"><b>正在读取评分…</b><span>首次进入需要几秒</span></div></div>';
+  } else {
+  const cap = p.cap;
+  const base = p.rows || [];
+  const clean = base.filter(r => !isST(r.s.name) && r.s.last.close >= 2);
+  const rows = (clean.length ? clean : base).slice(0, 3);
+  $('#easyBuyMeta').textContent = '按本金 ' + money(cap) + ' 测算的可买数量';
+
+  box.innerHTML = rows.length ? rows.map((r, i) => {
+    const s = r.s, pl = s.plan, a = plainBuy(r);
+    const bull = (s.signals || []).filter(x => x.dir === '多')[0];
+    return `<div class="pn" data-ecode="${s.code}">
+      <div class="rk">${i + 1}</div>
+      <div class="nm">
+        <b>${s.name}</b>
+        <span>${s.code} · 现价 ${fmt(s.last.close)}（${pct(s.last.chg)}）</span>
+        <div class="pn-why">${a.why}${bull ? ' · ' + bull.text : ''}</div>
+        <div class="pn-plan">
+          <span>建议买点 <b>${fmt(pl.entry_low)}–${fmt(pl.entry_high)}</b></span>
+          <span>买 <b>${r.shares} 股</b>（约 <b>${money(r.cost)}</b>）</span>
+          <span>亏到 <b style="color:${DOWN}">${fmt(pl.stop)}</b> 就卖</span>
+          <span>赚到 <b style="color:${UP}">${fmt(pl.target)}</b> 卖一半</span>
+        </div>
+      </div>
+      <div class="act"><span class="easy-tag ${a.cls}">${a.tag}</span></div>
+    </div>`;
+  }).join('') : `<div class="pn"><div class="nm"><b>今天没有符合条件的标的</b>
+      <span>市场偏弱时空仓等待也是一种操作，不必硬买</span></div></div>`;
+
+  box.querySelectorAll('[data-ecode]').forEach(el => el.onclick = () => select(el.dataset.ecode, true));
+  }
+
+  const w = state.watch;
+  const pnlEl = $('#easyPnl');
+  if (!w) { pnlEl.textContent = '—'; return; }
+  const pos = w.positions || [];
+  if (!pos.length) {
+    pnlEl.style.color = 'var(--txt2)';
+    pnlEl.textContent = '还没有登记持仓';
+    $('#easyPnlMeta').textContent = '';
+    $('#easyPnlSub').innerHTML = '在券商真实买入后，到下面「短线持仓监控」点<b>登记买入</b>，这里会显示赚亏与下一步建议。';
+    $('#easyPnlRows').innerHTML = '';
+    return;
+  }
+  const pnl = w.pnl || 0, pctv = w.pnl_pct || 0;
+  const col = pnl > 0 ? UP : pnl < 0 ? DOWN : 'var(--txt2)';
+  const word = pnl > 0 ? '赚了' : pnl < 0 ? '亏了' : '不赚不亏';
+  pnlEl.style.color = col;
+  pnlEl.textContent = word + ' ' + money(Math.abs(pnl));
+  const cost = pos.reduce((a, x) => a + x.shares * x.cost, 0);
+  $('#easyPnlMeta').textContent = '每 30 秒自动更新';
+  $('#easyPnlSub').innerHTML = '收益率 <b style="color:' + col + '">' + pct(pctv) + '</b> · 持有 ' + pos.length
+    + ' 只 · 现在值 ' + money(w.market_value) + '（投入 ' + money(cost) + '）';
+
+  $('#easyPnlRows').innerHTML = pos.map(x => {
+    const c = x.pnl > 0 ? UP : x.pnl < 0 ? DOWN : 'var(--txt2)';
+    const sg = x.signal || {};
+    let adv;
+    if (sg.level === 'urgent') adv = { t: '马上处理', cls: 'buy', w: sg.text };
+    else if (sg.level === 'warn') adv = { t: '注意', cls: 'wait', w: sg.text };
+    else if (x.to_sl_pct != null && x.to_sl_pct < 2) adv = { t: '盯紧', cls: 'wait', w: '离止损只剩 ' + fmt(x.to_sl_pct) + '%' };
+    else adv = { t: '继续拿', cls: 'hold', w: '跌破 ' + fmt(x.sl) + ' 再卖' };
+    return `<div class="pr-row" data-wcode="${x.code}">
+      <span class="n"><b>${x.name}</b> <span style="color:var(--txt3)">${x.shares} 股</span></span>
+      <span class="v num" style="color:${c}">${x.pnl > 0 ? '+' : ''}${fmt(x.pnl, 0)}（${pct(x.pnl_pct)}）</span>
+      <span class="easy-tag ${adv.cls}" style="font-size:10px">${adv.t}</span>
+      <span class="a">${adv.w}</span>
+    </div>`;
+  }).join('');
+  $('#easyPnlRows').querySelectorAll('[data-wcode]').forEach(el => el.onclick = () => select(el.dataset.wcode, true));
 }
 
 function renderPicks(rows) {
@@ -1420,6 +1587,7 @@ function renderWatch() {
       <span style="margin-left:auto;flex:0 0 auto;font-size:10.5px;color:${a.pushed ? '#4bdca9' : 'var(--txt3)'}">${a.pushed ? '已推送' : '未推送'}</span>
     </div>`;
   }).join('') : '<div style="color:var(--txt3);padding:16px">还没有提醒。价格触发止损/止盈线后，这里会出现记录，同时推送到微信。</div>';
+  renderEasy();
 }
 
 /* ---------- 访问管理（仅管理员可见） ---------- */
