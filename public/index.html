@@ -676,7 +676,12 @@ const toast = (t, k = '') => { const el = $('#toast'); el.className = 'toast sho
 
 async function api(path, opt) {
   const o = Object.assign({ headers: { 'X-Token': TOKEN } }, opt || {});
-  if (o.body) { o.method = 'POST'; o.headers = Object.assign({ 'Content-Type': 'application/json', 'X-Token': TOKEN }); }
+  if (o.body) {
+    o.method = 'POST';
+    // fetch 不会自动序列化对象，必须先转成 JSON 字符串，否则服务端报「请求体不是合法 JSON」
+    o.body = typeof o.body === 'string' ? o.body : JSON.stringify(o.body);
+    o.headers = Object.assign({ 'Content-Type': 'application/json', 'X-Token': TOKEN });
+  }
   const r = await fetch(path, o);
   const j = await r.json().catch(() => ({ ok: false, error: '响应解析失败' }));
   if (r.status === 401) { localStorage.removeItem('qc_token'); location.replace('/'); throw new Error('登录已过期'); }
