@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from core import auth, broker, indicators, notify, quotes, watch  # noqa: E402
+from core import access, auth, broker, indicators, notify, quotes, watch  # noqa: E402
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 PUBLIC = os.path.join(BASE, "public")
@@ -184,6 +184,15 @@ class Handler(BaseHTTPRequestHandler):
                 if not phone:
                     return self._err("未登录", 401)
                 return self._json({"ok": True, "data": notify.public_config(phone)})
+            if path == "/api/access":
+                phone = self._phone()
+                if not phone:
+                    return self._err("未登录", 401)
+                admin = access.is_admin(phone)
+                data = {"admin": admin, "info": access.info()}
+                if admin:
+                    data["list"] = access.public_list()
+                return self._json({"ok": True, "data": data})
             if path.startswith("/api/"):
                 return self._err("接口不存在", 404)
             return self._static(path.lstrip("/"))
@@ -255,6 +264,22 @@ class Handler(BaseHTTPRequestHandler):
                 if not phone:
                     return self._err("登录已过期", 401)
                 return self._json({"ok": True, "data": watch.set_capital(phone, b.get("capital"))})
+
+            if path == "/api/access/add":
+                phone = self._phone()
+                if not phone:
+                    return self._err("登录已过期", 401)
+                if not access.is_admin(phone):
+                    return self._err("只有管理员可以管理白名单", 403)
+                return self._json({"ok": True, "data": access.add(b.get("phone"), b.get("note"))})
+
+            if path == "/api/access/remove":
+                phone = self._phone()
+                if not phone:
+                    return self._err("登录已过期", 401)
+                if not access.is_admin(phone):
+                    return self._err("只有管理员可以管理白名单", 403)
+                return self._json({"ok": True, "data": access.remove(b.get("phone"))})
 
             if path == "/api/notify/config":
                 phone = self._phone()

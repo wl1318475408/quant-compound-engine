@@ -57,6 +57,11 @@ if [ ! -f "$ENV_FILE" ]; then
   fi
   if [ -n "${PHONE:-}" ]; then
     sed -i "s/^ALLOWED_PHONES=.*/ALLOWED_PHONES=$PHONE/" "$ENV_FILE"
+    sed -i "s/^ADMIN_PHONES=.*/ADMIN_PHONES=$PHONE/" "$ENV_FILE"
+    chmod 600 "$ENV_FILE"
+    mkdir -p "$APP_DIR/data"
+    DATA_DIR="$APP_DIR/data" python3 "$APP_DIR/tools/manage_access.py" --init "$PHONE" --note "所有者" >/dev/null 2>&1 \
+      && log "已初始化访问白名单（所有者 $PHONE）"
   else
     sed -i "s/^ALLOWED_PHONES=.*/ALLOWED_PHONES=/" "$ENV_FILE"
     warn "未设置手机号白名单：任何人拿到固定码都能登录，请尽快编辑 $ENV_FILE"

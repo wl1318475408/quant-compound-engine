@@ -46,6 +46,7 @@
 | 持仓记录 | 手动登记买入价/股数，卖出后归档，历史提醒留痕 |
 | 模拟撮合 | 想练手时可在平台内模拟买卖（T+1、整手、涨跌停、佣金/印花税/过户费全真） |
 | 登录 | **手机号验证码 + 人脸**，无账号密码入口；模拟下单需人脸二次确认 |
+| 访问管理 | 手机号白名单（`data/access.json`），管理员可随时加人/移除；加入后对方用自己的号即可登录，无需重启 |
 | 复利测算 | 输入月度目标，自动折算月化/年化与 36 个月路径 |
 
 **明确不做的事**
@@ -449,6 +450,7 @@ quant-compound-engine/
 │   ├── quotes.py           # 实时快照 + 前复权日K（腾讯为主，新浪兜底，带缓存）
 │   ├── indicators.py       # MA/MACD/RSI/KDJ/ATR/BOLL + 五因子评分 + 交易计划
 │   ├── auth.py             # 手机验证码 + 人脸比对 + 会话/票据
+│   ├── access.py           # 访问白名单：谁可以使用本平台
 │   ├── watch.py            # 盯盘引擎：60 秒轮询 + 止损止盈公式 + 去重
 │   ├── notify.py           # 微信推送：Server酱 / PushPlus / 企业微信
 │   ├── broker.py           # 平台内模拟撮合（T+1 / 整手 / 涨跌停 / 费用）
@@ -458,7 +460,8 @@ quant-compound-engine/
 │   └── index.html          # 交易台（单文件，图表走 ECharts CDN）
 ├── tools/
 │   ├── selftest.py         # 行情 + 指标 + 评分自检
-│   └── setup_notify.py     # 微信推送命令行配置向导
+│   ├── setup_notify.py     # 微信推送命令行配置向导
+│   └── manage_access.py    # 访问白名单命令行管理
 ├── deploy/                 # 云端（VPS）部署包
 │   ├── README.md           # 买服务器 + 部署 + 维护全流程
 │   ├── install.sh          # 一键部署（Ubuntu/Debian）
@@ -496,7 +499,8 @@ quant-compound-engine/
 | `DATA_DIR` | 项目下 `data/` | 运行数据目录 |
 | `DEV_MODE` | 1 | 1=验证码回显（仅本机）；0=必须接短信服务商 |
 | `SMS_FIXED_CODE` | 空 | 设为 6 位数字后：验证码固定且**不再回显**，适合云端自用 |
-| `ALLOWED_PHONES` | 空 | 手机号白名单，逗号分隔；非空时只允许这些号登录 |
+| `ALLOWED_PHONES` | 空 | 回退用白名单；仅当 `data/access.json` 不存在时才生效 |
+| `ADMIN_PHONES` | 空 | 管理员手机号（逗号分隔）；留空则取白名单第一个 |
 | `WATCH_POLL` | 60 | 交易时段盯盘间隔（秒） |
 | `WATCH_POLL_IDLE` | 300 | 非交易时段盯盘间隔（秒） |
 | `WATCH_MAX_SL` | 0.07 | 单笔风险上限（成本的 7%） |
@@ -570,6 +574,7 @@ python tools\selftest.py      :: 行情 + 指标 + 评分链路
 
 | 版本 | 内容 |
 |---|---|
+| v1.8 | 新增访问白名单数据库 `core/access.py` + 页面「访问管理」+ `tools/manage_access.py`：管理员可随时给别人开权限，加入/移除立即生效 |
 | v1.7 | 新增云端部署包 `deploy/`（购买指引、一键安装、systemd 自启、更新脚本、Caddy HTTPS）；登录支持 `SMS_FIXED_CODE` 固定码与 `ALLOWED_PHONES` 白名单，供公网使用 |
 | v1.6 | 新增微信推送命令行配置向导 `tools/setup_notify.py`（交互 / 掩码查看 / 一步保存并测试 / 清除） |
 | v1.5 | 清理仓库：删除实盘/券商相关代码与页面区块，仅保留模拟撮合与短线盯盘，文档与代码完全一致 |

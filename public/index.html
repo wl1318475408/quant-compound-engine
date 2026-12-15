@@ -373,6 +373,29 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
     </div>
   </section>
 
+  <!-- ACCESS -->
+  <section id="accessSec" style="display:none">
+    <div class="sec-hd"><h2>访问管理 · 谁可以使用</h2><p id="accMeta">—</p></div>
+    <div class="panel">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+        <input class="inp" id="accPhone" placeholder="11 位手机号" maxlength="11" style="width:150px;padding:6px 9px">
+        <input class="inp" id="accNote" placeholder="备注（可选，如：张三）" style="width:180px;padding:6px 9px">
+        <button class="btn" id="accAdd" style="padding:6px 12px">加入白名单</button>
+        <span id="accMsg" style="font-size:12px;color:var(--txt3);margin-left:auto"></span>
+      </div>
+      <div class="tbl-wrap">
+        <table id="accTbl">
+          <thead><tr><th>手机号</th><th>备注</th><th>加入时间</th><th>操作</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div style="font-size:11px;color:var(--txt3);margin-top:9px;line-height:1.85">
+        只有名单内的手机号才能登录（固定验证码 + 手机号双重校验）。加入/移除<b>立即生效</b>，不用重启服务。<br>
+        名单保存在服务器 <b>data/access.json</b>；想批量管理可执行 <b>python3 tools/manage_access.py --list</b>。
+      </div>
+    </div>
+  </section>
+
   <!-- POSITIONS -->
   <section>
     <div class="sec-hd"><h2>我的持仓与委托</h2><p>平台内模拟账户 · T+1 · 佣金万2.5最低5元</p>
@@ -1052,6 +1075,7 @@ async function loadAccount() {
 async function loadMe() {
   try {
     const me = await api('/api/me');
+    state.me = me.phone;
     $('#userChip').innerHTML = '👤 <b>' + me.phone.replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2') + '</b>';
   } catch (e) { /* 401 已处理 */ }
 }
@@ -1173,6 +1197,35 @@ function renderWatch() {
   }).join('') : '<div style="color:var(--txt3);padding:16px">还没有提醒。价格触发止损/止盈线后，这里会出现记录，同时推送到微信。</div>';
 }
 
+/* ---------- 访问管理（仅管理员可见） ---------- */
+async function loadAccess() {
+  try {
+    const d = await api('/api/access');
+    if (!d.admin) { $('#accessSec').style.display = 'none'; return; }
+    $('#accessSec').style.display = '';
+    const info = d.info || {};
+    $('#accMeta').textContent = '共 ' + (info.count || 0) + ' 个可用手机号'
+      + (info.updated_at ? ' · 更新于 ' + info.updated_at.slice(5) : '');
+    const list = d.list || [];
+    $('#accTbl tbody').innerHTML = list.map(x => `<tr>
+      <td class="num"><b>${x.mask}</b></td>
+      <td>${x.note || '—'}</td>
+      <td class="num" style="color:var(--txt3)">${x.at || '—'}</td>
+      <td>${x.phone === state.me
+        ? '<span style="color:var(--txt3);font-size:11px">当前账号</span>'
+        : `<button class="btn ghost" data-accdel="${x.phone}" style="padding:4px 8px;font-size:11px">移除</button>`}</td>
+    </tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--txt3);padding:18px">名单为空</td></tr>';
+    $('#accTbl tbody').querySelectorAll('[data-accdel]').forEach(b => b.onclick = async () => {
+      if (!confirm('移除 ' + b.dataset.accdel + '？该手机号将无法再登录。')) return;
+      try {
+        await api('/api/access/remove', { body: { phone: b.dataset.accdel } });
+        toast('已移除', 'ok');
+        await loadAccess();
+      } catch (e) { toast(e.message, 'err'); }
+    });
+  } catch (e) { $('#accessSec').style.display = 'none'; }
+}
+
 async function addWatch(code, shares, price) {
   const c = prompt('登记买入 · ' + code + '\n请输入你的实际成交价（元）', fmt(price, 3));
   if (c === null) return;
@@ -1217,12 +1270,24 @@ $('#wTestBtn').onclick = async () => {
   } catch (e) { toast(e.message, 'err'); }
 };
 
+/* 访问管理按钮 */
+$('#accAdd').onclick = async () => {
+  const p = $('#accPhone').value.trim();
+  try {
+    const r = await api('/api/access/add', { body: { phone: p, note: $('#accNote').value.trim() } });
+    toast(r.existed ? '该手机号已在名单中' : '已加入，对方现在可以登录了', 'ok');
+    $('#accPhone').value = ''; $('#accNote').value = '';
+    await loadAccess();
+  } catch (e) { toast(e.message, 'err'); }
+};
+
 (async function init() {
   const savedTgt = localStorage.getItem('qc_tgt');
   if (savedTgt) { state.tgt = +savedTgt; $('#inTgt').value = state.tgt; }
   await loadMe();
   await loadAccount();
   await loadWatch();
+  await loadAccess();
   await loadPool(true);
   setInterval(loadWatch, 30000);
   setInterval(() => {
