@@ -17,6 +17,8 @@ import urllib.error
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
 QUOTE_TTL = 3.0
 KLINE_TTL = 60.0
+SOURCE_COOLDOWN = 240.0     # 某个日K源被限流后，冷却这么久再试
+_down = {}
 
 _q_cache = {}
 _k_cache = {}
@@ -192,10 +194,14 @@ def fetch_kline(code, days=300):
             return hit[1]
 
     err = None
-    for fn in (_kline_tencent, _kline_eastmoney, _kline_sina):
+    for name, fn in (("tencent", _kline_tencent), ("eastmoney", _kline_eastmoney),
+                     ("sina", _kline_sina)):
+        if time.time() < _down.get(name, 0):
+            continue
         try:
             data = fn(sym, days)
         except Exception as e:
+            _down[name] = time.time() + SOURCE_COOLDOWN
             err = e
             continue
         if data and len(data[4]) >= 70:
