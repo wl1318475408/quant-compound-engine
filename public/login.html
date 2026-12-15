@@ -211,7 +211,7 @@ $('#sendCode').onclick = async () => {
   try {
     const d = await post('/api/auth/sms/send', { phone });
     const tip = d.dev_code ? '　<b>开发模式验证码：' + d.dev_code + '</b>'
-      : (d.fixed ? '　请输入你设置的固定验证码' : '');
+      : (d.fixed ? '　请输入管理员发给你的专属验证码' : '');
     msg('验证码已发送至 ' + fmtPhone(phone) + tip, 'ok');
     $('#code').value = d.dev_code || '';
     let n = 60;

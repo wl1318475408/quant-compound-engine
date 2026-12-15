@@ -52,18 +52,21 @@ def send_sms(phone):
         raise ValueError("手机号格式不正确")
     if not access.is_allowed(phone):
         raise ValueError("该手机号未授权访问本平台")
-    code = SMS_FIXED_CODE or ("%06d" % random.randint(0, 999999))
+    # 一机一码：优先用该手机号的专属验证码；没有则回退全局固定码；本机开发模式才随机+回显
+    own = access.code_of(phone)
+    fixed = bool(own or SMS_FIXED_CODE)
+    code = own or SMS_FIXED_CODE or ("%06d" % random.randint(0, 999999))
     with _codes_lock:
         _codes[phone] = {"code": code, "exp": time.time() + SMS_TTL, "tries": 0}
     # 生产环境在这里调用短信服务商 API，把 code 发给用户，不要返回 code
     if not DEV_MODE:
         raise RuntimeError("未配置短信服务商，请在 auth.py: send_sms() 接入后再关闭 DEV_MODE")
-    print("[SMS] %s -> %s" % (phone, "******" if SMS_FIXED_CODE else code))
+    print("[SMS] %s -> %s" % (phone, "******" if fixed else code))
     return {
         "ttl": SMS_TTL,
-        "dev_code": "" if SMS_FIXED_CODE else code,   # 固定码模式不回显
+        "dev_code": "" if fixed else code,   # 有专属码/固定码时不回显
         "dev_mode": True,
-        "fixed": bool(SMS_FIXED_CODE),
+        "fixed": fixed,
     }
 
 

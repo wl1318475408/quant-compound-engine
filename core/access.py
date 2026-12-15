@@ -18,6 +18,7 @@
   · 未设置时，取白名单里的第一个手机号。
 """
 import os
+import random
 import time
 
 from .store import DATA_DIR, Store
@@ -80,6 +81,21 @@ def mask(phone):
     return phone if len(phone) != 11 else phone[:3] + "****" + phone[-4:]
 
 
+def gen_code():
+    """生成 6 位专属验证码"""
+    return "%06d" % random.randint(0, 999999)
+
+
+def code_of(phone):
+    """取某个手机号的专属验证码；没有则返回空串（回退全局固定码）"""
+    phone = str(phone or "").strip()
+    s = _state() or {}
+    for x in s.get("phones", []):
+        if x.get("phone") == phone:
+            return x.get("code", "")
+    return ""
+
+
 def public_list():
     s = _state() or {}
     return [{
@@ -87,6 +103,7 @@ def public_list():
         "mask": mask(x.get("phone", "")),
         "note": x.get("note", ""),
         "at": x.get("at", ""),
+        "code": x.get("code", ""),
     } for x in s.get("phones", [])]
 
 
@@ -104,17 +121,56 @@ def add(phone, note=""):
     if not _valid(phone):
         raise ValueError("手机号必须是 11 位数字，且以 1 开头")
     s = _state() or {"phones": []}
-    if any(x.get("phone") == phone for x in s["phones"]):
-        return {"ok": True, "existed": True, "count": len(s["phones"])}
+    for x in s["phones"]:
+        if x.get("phone") == phone:
+            return {"ok": True, "existed": True, "count": len(s["phones"]), "code": x.get("code", "")}
+    code = gen_code()
     s["phones"].append({
         "phone": phone,
         "note": str(note or "").strip(),
         "at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "code": code,
     })
     s["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
     _store.set(_KEY, s)
     _fix_owner()
-    return {"ok": True, "existed": False, "count": len(s["phones"])}
+    return {"ok": True, "existed": False, "count": len(s["phones"]), "code": code}
+
+
+def reset_code(phone):
+    """给某个手机号换一个新验证码"""
+    phone = str(phone or "").strip()
+    s = _state()
+    if not s:
+        raise ValueError("白名单还没初始化")
+    hit = None
+    for x in s["phones"]:
+        if x.get("phone") == phone:
+            hit = x
+    if hit is None:
+        raise ValueError("这个手机号不在白名单里")
+    hit["code"] = gen_code()
+    s["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    _store.set(_KEY, s)
+    _fix_owner()
+    return {"ok": True, "code": hit["code"]}
+
+
+def ensure_codes():
+    """给所有还没有专属验证码的成员补发（老数据升级用）"""
+    s = _state()
+    if not s:
+        return {"ok": False, "created": 0, "count": 0}
+    n = 0
+    for x in s["phones"]:
+        if not x.get("code"):
+            x["code"] = gen_code()
+            n += 1
+    if n:
+        s["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        _store.set(_KEY, s)
+        _fix_owner()
+    return {"ok": True, "created": n, "count": len(s["phones"])}
 
 
 def remove(phone):

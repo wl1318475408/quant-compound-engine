@@ -273,6 +273,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self._err("只有管理员可以管理白名单", 403)
                 return self._json({"ok": True, "data": access.add(b.get("phone"), b.get("note"))})
 
+            if path == "/api/access/reset":
+                phone = self._phone()
+                if not phone:
+                    return self._err("登录已过期", 401)
+                if not access.is_admin(phone):
+                    return self._err("只有管理员可以管理白名单", 403)
+                return self._json({"ok": True, "data": access.reset_code(b.get("phone"))})
+
             if path == "/api/access/remove":
                 phone = self._phone()
                 if not phone:

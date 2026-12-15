@@ -385,13 +385,13 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
       </div>
       <div class="tbl-wrap">
         <table id="accTbl">
-          <thead><tr><th>手机号</th><th>备注</th><th>加入时间</th><th>操作</th></tr></thead>
+          <thead><tr><th>手机号</th><th>专属验证码</th><th>备注</th><th>加入时间</th><th>操作</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
       <div style="font-size:11px;color:var(--txt3);margin-top:9px;line-height:1.85">
-        只有名单内的手机号才能登录（固定验证码 + 手机号双重校验）。加入/移除<b>立即生效</b>，不用重启服务。<br>
-        名单保存在服务器 <b>data/access.json</b>；想批量管理可执行 <b>python3 tools/manage_access.py --list</b>。
+        每人一个<b>独立验证码</b>，互不相同；只有名单内的号 + 自己的码才能登录。加入/移除/换码<b>立即生效</b>，无需重启。<br>
+        数据保存在服务器 <b>data/access.json</b>；命令行管理：<b>python3 tools/manage_access.py --list</b>。
       </div>
     </div>
   </section>
@@ -1209,12 +1209,38 @@ async function loadAccess() {
     const list = d.list || [];
     $('#accTbl tbody').innerHTML = list.map(x => `<tr>
       <td class="num"><b>${x.mask}</b></td>
+      <td class="num"><span data-codeshow="${x.code || '—'}">••••••</span></td>
       <td>${x.note || '—'}</td>
       <td class="num" style="color:var(--txt3)">${x.at || '—'}</td>
-      <td>${x.phone === state.me
-        ? '<span style="color:var(--txt3);font-size:11px">当前账号</span>'
-        : `<button class="btn ghost" data-accdel="${x.phone}" style="padding:4px 8px;font-size:11px">移除</button>`}</td>
-    </tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--txt3);padding:18px">名单为空</td></tr>';
+      <td>${x.phone === state.me ? '<span style="color:var(--txt3);font-size:11px">当前账号</span>' : ''}
+        <button class="btn ghost" data-accreset="${x.phone}" style="padding:3px 7px;font-size:11px">换码</button>
+        ${x.phone === state.me ? '' : `<button class="btn ghost" data-accdel="${x.phone}" style="padding:3px 7px;font-size:11px">移除</button>`}</td>
+    </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--txt3);padding:18px">名单为空</td></tr>';
+
+    /* 点验证码：切换显示/隐藏，顺带复制 */
+    $('#accTbl tbody').querySelectorAll('[data-codeshow]').forEach(el => {
+      el.style.cursor = 'pointer';
+      el.title = '点击显示/隐藏';
+      el.onclick = () => {
+        const real = el.dataset.codeshow;
+        if (el.textContent === '••••••') {
+          el.textContent = real;
+          navigator.clipboard && navigator.clipboard.writeText(real).catch(() => {});
+        } else {
+          el.textContent = '••••••';
+        }
+      };
+    });
+
+    $('#accTbl tbody').querySelectorAll('[data-accreset]').forEach(b => b.onclick = async () => {
+      if (!confirm('给 ' + b.dataset.accreset + ' 换一个新验证码？旧码立即失效。')) return;
+      try {
+        const r = await api('/api/access/reset', { body: { phone: b.dataset.accreset } });
+        toast('新验证码：' + r.code, 'ok');
+        await loadAccess();
+      } catch (e) { toast(e.message, 'err'); }
+    });
+
     $('#accTbl tbody').querySelectorAll('[data-accdel]').forEach(b => b.onclick = async () => {
       if (!confirm('移除 ' + b.dataset.accdel + '？该手机号将无法再登录。')) return;
       try {
@@ -1275,7 +1301,8 @@ $('#accAdd').onclick = async () => {
   const p = $('#accPhone').value.trim();
   try {
     const r = await api('/api/access/add', { body: { phone: p, note: $('#accNote').value.trim() } });
-    toast(r.existed ? '该手机号已在名单中' : '已加入，对方现在可以登录了', 'ok');
+    toast(r.existed ? '该手机号已在名单中，验证码 ' + (r.code || '见列表')
+                    : '已加入，专属验证码 ' + r.code + '，发给对方即可', 'ok');
     $('#accPhone').value = ''; $('#accNote').value = '';
     await loadAccess();
   } catch (e) { toast(e.message, 'err'); }
