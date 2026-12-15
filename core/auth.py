@@ -71,15 +71,24 @@ def send_sms(phone):
 
 
 def verify_sms(phone, code):
+    code = str(code or "").strip()
+    # 专属验证码 / 全局固定码始终有效：服务重启后内存里的临时码会丢，
+    # 但白名单里那串码不该跟着失效，否则每次重启都要重新「获取验证码」。
+    own = access.code_of(phone) or SMS_FIXED_CODE
     with _codes_lock:
         rec = _codes.get(phone)
         if not rec or rec["exp"] < time.time():
+            if own and code == own:
+                return {"ok": True}
             raise ValueError("验证码已过期，请重新获取")
         rec["tries"] += 1
         if rec["tries"] > 5:
             _codes.pop(phone, None)
             raise ValueError("尝试次数过多，请重新获取验证码")
-        if str(code) != rec["code"]:
+        if code != rec["code"]:
+            if own and code == own:
+                _codes.pop(phone, None)
+                return {"ok": True}
             raise ValueError("验证码不正确")
         _codes.pop(phone, None)
     return {"ok": True}
