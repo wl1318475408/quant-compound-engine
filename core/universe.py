@@ -249,8 +249,51 @@ def search(q, limit=30):
     return [x for _, _, x in hit[:limit]]
 
 
+def _merge_live(row, q):
+    """新浪负责全市场排序，当前页价格字段以腾讯快照为准"""
+    merged = dict(row)
+    for key in ("price", "change", "change_pct", "prev_close", "open", "high", "low",
+                "volume", "amount", "turnover", "pe", "pb", "total_cap", "float_cap"):
+        value = q.get(key)
+        if key == "price" and not value:
+            continue
+        if value is not None:
+            merged[key] = value
+    full_ts = q.get("ts") or ""
+    merged.update({
+        "source": q.get("source") or "tencent",
+        "ts": full_ts[11:] if len(full_ts) >= 19 else full_ts,
+        "quote_time": full_ts,
+        "suspended": not merged.get("price"),
+    })
+    return merged
+
+
+def _with_live(data):
+    """每次请求都刷新当前页快照，即使排行榜分页命中缓存也不返回旧价格"""
+    from . import quotes
+
+    out = dict(data)
+    rows = out.get("rows") or []
+    if not rows:
+        out.update({"live_rows": 0, "quote_time": ""})
+        return out
+    try:
+        live = quotes.fetch_quotes([r["code"] for r in rows])
+    except Exception:
+        live = {}
+    merged = [_merge_live(r, live[r["code"]]) if r["code"] in live else dict(r) for r in rows]
+    out["rows"] = merged
+    out["live_rows"] = sum(1 for r in merged if r.get("quote_time"))
+    out["quote_time"] = max((r.get("quote_time") or "" for r in merged), default="")
+    out["updated"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    out["source"] = ("腾讯财经 L1 快照 + 新浪全市场排序" if out["live_rows"]
+                     else "新浪财经 L1 快照（个股快照暂未连接）")
+    return out
+
+
 def market_page(page=1, size=20, sort="change_pct", order="desc"):
-    """全市场行情分页（新浪服务端排序，真正的全市场口径）"""
+    """全市场行情分页：新浪服务端排序，当前页腾讯快照实时补价"""
     page = max(1, int(page or 1))
     size = max(5, min(100, int(size or 20)))
     sort = sort if sort in SORT_FIELDS else "change_pct"
@@ -262,7 +305,7 @@ def market_page(page=1, size=20, sort="change_pct", order="desc"):
         if hit and now - hit[0] < PAGE_TTL:
             out = dict(hit[1])
             out["cached"] = True
-            return out
+            return _with_live(out)
     rows = _sina_page(page, size, SORT_FIELDS[sort], 0 if order == "desc" else 1)
     # 总条数取清单规模（新浪分页不返回 total）
     total = _meta()["count"] or 5581
@@ -282,4 +325,4 @@ def market_page(page=1, size=20, sort="change_pct", order="desc"):
         if len(_pages) > 400:
             _pages.clear()
         _pages[key] = (now, data)
-    return data
+    return _with_live(data)

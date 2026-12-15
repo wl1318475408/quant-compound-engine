@@ -259,7 +259,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not self._phone():
                     return self._err("未登录", 401)
                 codes = [x for x in qs.get("codes", [""])[0].split(",") if x]
-                return self._json({"ok": True, "quotes": quotes.fetch_quotes(codes)})
+                result = quotes.fetch_quotes(codes)
+                return self._json({"ok": True, "quotes": result, "count": len(result),
+                                   "server_time": time.strftime("%Y-%m-%d %H:%M:%S")})
             if path == "/api/account":
                 phone = self._phone()
                 if not phone:

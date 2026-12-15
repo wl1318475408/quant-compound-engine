@@ -243,6 +243,12 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 .pager button:hover{color:var(--txt);border-color:var(--line)}
 .pager button:disabled{opacity:.4;cursor:not-allowed}
 #mktTbl tbody tr.flash{animation:mkFlash .6s ease-out}
+#mktTbl tbody tr.tick-up{animation:tickUp .9s ease-out}
+#mktTbl tbody tr.tick-down{animation:tickDown .9s ease-out}
+@keyframes tickUp{0%{background:rgba(246,70,93,.28)}100%{background:transparent}}
+@keyframes tickDown{0%{background:rgba(14,203,129,.24)}100%{background:transparent}}
+.chip.live.error .dot{background:var(--up);animation:none}
+.chip.live.closed .dot{background:var(--txt3);animation:none;box-shadow:none}
 @keyframes mkFlash{from{background:rgba(76,141,255,.16)}to{background:transparent}}
 ::-webkit-scrollbar{width:8px;height:8px}
 ::-webkit-scrollbar-thumb{background:#27303f;border-radius:5px}
@@ -310,7 +316,7 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
       <div><b>复利引擎</b><span>Quant Compound Engine</span></div>
     </div>
     <div class="hd-meta">
-      <div class="chip live"><span class="dot"></span>行情实时推送 <b id="clock">--:--:--</b></div>
+      <div class="chip live" id="quoteChip"><span class="dot"></span><span id="quoteStatus">行情连接中</span> <b id="clock">--:--:--</b></div>
       <div class="chip">最新交易日 <b id="hdDate">—</b></div>
       <div class="chip">全市场 <b id="hdCount">—</b></div>
       <div class="chip" id="userChip">未登录</div>
@@ -847,7 +853,8 @@ function renderEasy(p) {
   $('#easyPageInfo').textContent = easyPage + ' / ' + pages + ' · 共 ' + all.length + ' 只';
   $('#easyPrev').disabled = easyPage <= 1;
   $('#easyNext').disabled = easyPage >= pages;
-  $('#easyBuyMeta').textContent = '价格 5 秒刷新 · 评分来自收盘扫描 · 每只按 ' + Math.min(state.maxW, 20) + '% 仓位测算';
+  $('#easyBuyMeta').textContent = '快照 ' + (state.quoteTime ? state.quoteTime.slice(11) : '连接中') +
+    ' · 盘中 3 秒/盘后 15 秒 · 评分每日更新';
 
   if (!state.data) {
     box.innerHTML = '<div class="pn"><div class="nm"><b>正在读取评分…</b><span>首次进入需要几秒</span></div></div>';
@@ -918,8 +925,8 @@ function renderEasy(p) {
 }
 
 /* 翻页 / 设置本金 / 设置月目标 */
-$('#easyPrev').onclick = () => { easyPage--; renderEasy(); };
-$('#easyNext').onclick = () => { easyPage++; renderEasy(); };
+$('#easyPrev').onclick = () => { easyPage--; renderEasy(); refreshQuotes(); };
+$('#easyNext').onclick = () => { easyPage++; renderEasy(); refreshQuotes(); };
 $('#easyCapEdit').onclick = async () => {
   const cur = (state.watch && state.watch.capital) || 100000;
   const v = prompt('设置本金（元）\n只需设置一次，之后「总资产」会随持仓涨跌自动变化', Math.round(cur));
@@ -1436,10 +1443,37 @@ async function loadMe() {
   } catch (e) { /* 401 已处理 */ }
 }
 
-/* 实时刷新：5 秒（评分按日K每日重算，价格走秒级轮询） */
+/* 实时刷新：盘中 3 秒，盘后 15 秒；评分按日K每日重算 */
 let tickTimer = null;
+let mktTimer = null;
+let quoteBusy = false;
+
+function marketPhase() {
+  const d = new Date(), day = d.getDay(), m = d.getHours() * 60 + d.getMinutes();
+  if (day === 0 || day === 6) return '周末休市';
+  if ((m >= 570 && m <= 690) || (m >= 780 && m <= 900)) return '交易中';
+  if (m > 690 && m < 780) return '午间休市';
+  if (m < 570) return '未开盘';
+  return '已收盘';
+}
+
+function pollMs() { return marketPhase() === '交易中' ? 3000 : 15000; }
+
+function setQuoteStatus(ok, quoteTime) {
+  if (ok) state.quoteAt = Date.now();
+  if (quoteTime && (!state.quoteTime || quoteTime > state.quoteTime)) state.quoteTime = quoteTime;
+  state.quoteError = !ok;
+  const chip = $('#quoteChip'), label = $('#quoteStatus');
+  chip.classList.toggle('error', !ok);
+  chip.classList.toggle('closed', ok && marketPhase() !== '交易中');
+  if (!ok) label.textContent = '行情连接异常';
+  else if (marketPhase() === '交易中') label.textContent = '行情已连接 ' + (state.quoteTime ? state.quoteTime.slice(11) : '');
+  else label.textContent = marketPhase() + ' · 显示最新价';
+}
+
 async function refreshQuotes() {
-  if (document.hidden) return;
+  if (document.hidden || quoteBusy) return;
+  quoteBusy = true;
   try {
     // 评分榜前 40 只 + 当前「今天买什么」这一页，保证看得见的都在实时跳
     const pick = new Map();
@@ -1451,27 +1485,38 @@ async function refreshQuotes() {
     const rows = [...pick.values()];
     if (!rows.length) return;
     const r = await api('/api/quotes?codes=' + rows.map(s => s.code).join(','));
+    const quotes = r.quotes || {};
     let changed = false;
+    let latest = '';
     rows.forEach(s => {
-      const q = r.quotes[s.code];
+      const q = quotes[s.code];
       if (!q) return;
+      if (q.ts && q.ts > latest) latest = q.ts;
       s.last.close = q.price || s.last.close;
       s.last.chg = q.change_pct;
       s.quote = q;
       changed = true;
     });
+    setQuoteStatus(changed, latest);
     if (changed) { renderAll(); renderMatrix(); }
-  } catch (e) { /* 静默 */ }
+  } catch (e) {
+    setQuoteStatus(false);
+  } finally {
+    quoteBusy = false;
+  }
 }
 
-/* ---------- 全市场行情（服务端排序分页 · 5 秒轮询） ---------- */
-const mkt = { page: 1, size: 20, sort: 'change_pct', order: 'desc', total: 0, pages: 0, at: 0 };
+/* ---------- 全市场行情（全市场排序 + 当前页实时快照） ---------- */
+const mkt = { page: 1, size: 20, sort: 'change_pct', order: 'desc', total: 0, pages: 0,
+  at: 0, req: 0, prices: {}, quoteTime: '' };
 
 function isST(name) { return /^\*?ST/i.test(name || ''); }
 
-function mktRow(r) {
+function mktRow(r, previousPrice) {
   const c = colorOf(r.change_pct);
-  return `<tr data-mcode="${r.code}">
+  const tick = previousPrice != null && r.price !== previousPrice
+    ? (r.price > previousPrice ? 'tick-up' : 'tick-down') : '';
+  return `<tr data-mcode="${r.code}" class="${tick}">
     <td class="num" style="color:var(--txt3)">${r.code}</td>
     <td><b>${r.name}</b>${isST(r.name) ? '<span class="tag hold" style="font-size:9px;margin-left:4px">ST</span>' : ''}</td>
     <td class="num" style="color:${c}">${fmt(r.price)}</td>
@@ -1481,45 +1526,55 @@ function mktRow(r) {
     <td class="num">${r.turnover == null ? '—' : fmt(r.turnover) + '%'}</td>
     <td class="num">${r.pe && r.pe > 0 ? fmt(r.pe, 1) : '—'}</td>
     <td class="num">${r.total_cap ? fmt(r.total_cap, 0) + ' 亿' : '—'}</td>
-    <td class="num" style="color:var(--txt3)">${r.ts || '—'}</td>
+    <td class="num" style="color:var(--txt3)" title="${r.quote_time || ''}">${r.ts || '—'}</td>
   </tr>`;
 }
 
 async function loadMarket() {
+  const req = ++mkt.req;
   try {
     const d = await api('/api/market?page=' + mkt.page + '&size=' + mkt.size +
       '&sort=' + mkt.sort + '&order=' + mkt.order);
-    mkt.total = d.total; mkt.pages = d.pages; mkt.at = Date.now();
+    if (req !== mkt.req) return;             // 丢弃翻页前发出的旧响应
+    mkt.total = d.total; mkt.pages = d.pages; mkt.at = Date.now(); mkt.quoteTime = d.quote_time || '';
     $('#hdCount').textContent = Number(d.total).toLocaleString('zh-CN') + ' 只';
     $('#mktCount').textContent = Number(d.total).toLocaleString('zh-CN') + ' 只';
-    $('#mktMeta').textContent = d.source + ' · ' + d.updated.slice(11) + ' 刷新 · 点行看K线与评分';
+    $('#mktMeta').textContent = d.source + ' · 当前页快照 ' + (d.live_rows || 0) + '/' + d.rows.length +
+      ' · ' + (d.quote_time || '暂无行情时间');
     $('#mktPageInfo').textContent = '第 ' + d.page + ' / ' + d.pages + ' 页 · 每页 ' + d.size + ' 条';
     $('#mktPrev').disabled = d.page <= 1;
     $('#mktNext').disabled = d.page >= d.pages;
+    const previous = mkt.prices || {};
+    mkt.prices = {};
+    d.rows.forEach(r => { mkt.prices[r.code] = r.price; });
     const tb = $('#mktTbl tbody');
-    tb.innerHTML = d.rows.map(mktRow).join('') ||
+    tb.innerHTML = d.rows.map(r => mktRow(r, previous[r.code])).join('') ||
       '<tr><td colspan="10" style="text-align:center;color:var(--txt3);padding:22px">暂无数据</td></tr>';
     tb.querySelectorAll('[data-mcode]').forEach(tr => tr.onclick = () => select(tr.dataset.mcode, true));
+    setQuoteStatus(d.rows.length > 0, d.quote_time);
     updateMktFresh();
   } catch (e) {
+    if (req !== mkt.req) return;
     $('#mktMeta').textContent = '行情源暂时不可用：' + e.message;
+    setQuoteStatus(false);
   }
-}
-
-function marketPhase() {
-  const d = new Date(), day = d.getDay(), m = d.getHours() * 60 + d.getMinutes();
-  if (day === 0 || day === 6) return '周末休市';
-  if ((m >= 570 && m <= 690) || (m >= 780 && m <= 900)) return '交易中';
-  if (m < 570) return '未开盘';
-  return '已收盘，价格不再变动';
 }
 
 function updateMktFresh() {
   if (!mkt.at) return;
   const s = Math.max(0, Math.round((Date.now() - mkt.at) / 1000));
-  $('#mktFresh').textContent = '5 秒自动刷新 · ' + marketPhase() + ' · ' + s + ' 秒前更新';
+  $('#mktFresh').textContent = (pollMs() / 1000) + ' 秒轮询 · ' + marketPhase() + ' · ' + s + ' 秒前连接成功';
 }
 setInterval(updateMktFresh, 1000);
+
+async function quoteLoop() {
+  await refreshQuotes();
+  tickTimer = setTimeout(quoteLoop, pollMs());
+}
+async function marketLoop() {
+  await loadMarket();
+  mktTimer = setTimeout(marketLoop, pollMs());
+}
 
 $('#mktTabs').querySelectorAll('.mkt-tab').forEach(b => b.onclick = () => {
   $('#mktTabs').querySelectorAll('.mkt-tab').forEach(x => x.classList.remove('on'));
@@ -1822,8 +1877,8 @@ $('#accAdd').onclick = async () => {
     const d = new Date();
     $('#clock').textContent = d.toTimeString().slice(0, 8);
   }, 1000);
-  tickTimer = setInterval(refreshQuotes, 5000);
-  setInterval(loadMarket, 5000);
+  tickTimer = setTimeout(quoteLoop, pollMs());
+  mktTimer = setTimeout(marketLoop, pollMs());
   setInterval(loadScan, 60000);
   setInterval(() => loadPool(false), 120000);
 })();

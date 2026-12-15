@@ -15,7 +15,7 @@ import urllib.request
 import urllib.error
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
-QUOTE_TTL = 3.0
+QUOTE_TTL = 2.0
 KLINE_TTL = 60.0
 SOURCE_COOLDOWN = 240.0     # 某个日K源被限流后，冷却这么久再试
 _down = {}
@@ -47,6 +47,14 @@ def display_code(sym):
     return sym[2:] + "." + sym[:2].upper()
 
 
+def format_ts(value):
+    """20261215150003 -> 2026-12-15 15:00:03，便于前端直接展示数据源时间"""
+    s = str(value or "").strip()
+    if len(s) == 14 and s.isdigit():
+        return "%s-%s-%s %s:%s:%s" % (s[:4], s[4:6], s[6:8], s[8:10], s[10:12], s[12:14])
+    return s
+
+
 def _http(url, referer=None, timeout=8):
     headers = {"User-Agent": UA}
     if referer:
@@ -74,6 +82,7 @@ def _parse_tencent(sym, payload):
         "open": num(5),
         "volume": int(num(6)),          # 手
         "time": f[30] if len(f) > 30 else "",
+        "ts": format_ts(f[30] if len(f) > 30 else ""),
         "change": num(31),
         "change_pct": num(32),
         "high": num(33),
@@ -102,10 +111,11 @@ def _parse_sina(sym, payload):
         except (ValueError, IndexError):
             return 0.0
     price, prev = num(3), num(2)
+    ts = ((f[30] + " " + f[31]).strip()) if len(f) > 31 else ""
     return {
         "symbol": sym, "code": display_code(sym), "name": f[0],
         "price": price, "prev_close": prev, "open": num(1),
-        "volume": int(num(8) / 100), "time": (f[30] + f[31]) if len(f) > 31 else "",
+        "volume": int(num(8) / 100), "time": ts, "ts": ts,
         "change": round(price - prev, 2),
         "change_pct": round((price / prev - 1) * 100, 2) if prev else 0.0,
         "high": num(4), "low": num(5), "amount": num(9),
