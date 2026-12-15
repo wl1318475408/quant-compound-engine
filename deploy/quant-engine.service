@@ -1,0 +1,20 @@
+[Unit]
+Description=Quant Compound Engine (A股选股 + 盯盘提醒)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=quant
+Group=quant
+WorkingDirectory=/opt/quant-engine
+EnvironmentFile=/etc/quant-engine.env
+ExecStart=/usr/bin/python3 /opt/quant-engine/server.py
+Restart=always
+RestartSec=5
+# 进程异常退出自动拉起；日志写文件方便排查
+StandardOutput=append:/var/log/quant-engine.log
+StandardError=append:/var/log/quant-engine.log
+
+[Install]
+WantedBy=multi-user.target

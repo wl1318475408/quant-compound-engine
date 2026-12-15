@@ -1,0 +1,12 @@
+# Caddy 反向代理模板：把 your-domain.com 换成你的域名，然后 systemctl reload caddy
+# 安装与说明见 deploy/README.md「想更安全：挂域名 + HTTPS」
+
+your-domain.com {
+	encode gzip
+	reverse_proxy 127.0.0.1:3000
+
+	# 域名解析还没生效时，先用 IP 自测可临时改成：
+	# :80 {
+	# 	reverse_proxy 127.0.0.1:3000
+	# }
+}

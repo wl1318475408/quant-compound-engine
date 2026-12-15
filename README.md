@@ -104,6 +104,13 @@ git clone https://github.com/wl1318475408/quant-compound-engine.git
 
 见下面两节。首次约 1 分钟，之后 7 天免登录。
 
+### 想在云端 7×24 运行？（可选）
+
+本机版需要电脑开着才会盯盘。想让服务器帮你盯，按 [deploy/README.md](deploy/README.md) 操作：
+买一台轻量云服务器（Ubuntu 22.04 / 2 核 2G）→ 三行命令一键部署 → 手机随时访问。
+
+云端会强制开启两道保护：固定验证码（不回显）+ 手机号白名单，详见部署文档第四节。
+
 ---
 
 ## 三、登录方式
@@ -452,6 +459,13 @@ quant-compound-engine/
 ├── tools/
 │   ├── selftest.py         # 行情 + 指标 + 评分自检
 │   └── setup_notify.py     # 微信推送命令行配置向导
+├── deploy/                 # 云端（VPS）部署包
+│   ├── README.md           # 买服务器 + 部署 + 维护全流程
+│   ├── install.sh          # 一键部署（Ubuntu/Debian）
+│   ├── update.sh           # 拉最新代码并重启
+│   ├── quant-engine.service# systemd 开机自启
+│   ├── env.example         # 云端配置模板
+│   └── Caddyfile           # 可选：域名 + 自动 HTTPS
 └── data/                   # 运行时生成，已在 .gitignore
 ```
 
@@ -481,6 +495,8 @@ quant-compound-engine/
 | `HOST` | 127.0.0.1 | 监听地址；局域网访问改 `0.0.0.0` |
 | `DATA_DIR` | 项目下 `data/` | 运行数据目录 |
 | `DEV_MODE` | 1 | 1=验证码回显（仅本机）；0=必须接短信服务商 |
+| `SMS_FIXED_CODE` | 空 | 设为 6 位数字后：验证码固定且**不再回显**，适合云端自用 |
+| `ALLOWED_PHONES` | 空 | 手机号白名单，逗号分隔；非空时只允许这些号登录 |
 | `WATCH_POLL` | 60 | 交易时段盯盘间隔（秒） |
 | `WATCH_POLL_IDLE` | 300 | 非交易时段盯盘间隔（秒） |
 | `WATCH_MAX_SL` | 0.07 | 单笔风险上限（成本的 7%） |
@@ -554,6 +570,7 @@ python tools\selftest.py      :: 行情 + 指标 + 评分链路
 
 | 版本 | 内容 |
 |---|---|
+| v1.7 | 新增云端部署包 `deploy/`（购买指引、一键安装、systemd 自启、更新脚本、Caddy HTTPS）；登录支持 `SMS_FIXED_CODE` 固定码与 `ALLOWED_PHONES` 白名单，供公网使用 |
 | v1.6 | 新增微信推送命令行配置向导 `tools/setup_notify.py`（交互 / 掩码查看 / 一步保存并测试 / 清除） |
 | v1.5 | 清理仓库：删除实盘/券商相关代码与页面区块，仅保留模拟撮合与短线盯盘，文档与代码完全一致 |
 | v1.4 | 文档重构：去掉实盘接入相关内容，聚焦「选股 → 手动买入 → 每分钟盯盘 → 微信提醒」主线 |

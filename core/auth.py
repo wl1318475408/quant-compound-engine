@@ -29,6 +29,12 @@ SESSION_TTL = 7 * 24 * 3600
 TICKET_TTL = 120
 FACE_THRESHOLD = 0.90
 
+# 云端自用加固（两个都可选）：
+#   SMS_FIXED_CODE  设成你自己的 6 位码：验证码固定、且不再回显到页面，别人看不到就登不进
+#   ALLOWED_PHONES  逗号分隔的手机号白名单：只允许这些号登录，其余直接拒绝
+SMS_FIXED_CODE = (os.getenv("SMS_FIXED_CODE") or "").strip()
+ALLOWED_PHONES = {p.strip() for p in (os.getenv("ALLOWED_PHONES") or "").split(",") if p.strip()}
+
 _users = Store("users.json")
 _sessions = Store("sessions.json")
 _codes = {}
@@ -44,14 +50,21 @@ def _valid_phone(p):
 def send_sms(phone):
     if not _valid_phone(phone):
         raise ValueError("手机号格式不正确")
-    code = "%06d" % random.randint(0, 999999)
+    if ALLOWED_PHONES and phone not in ALLOWED_PHONES:
+        raise ValueError("该手机号未授权访问本平台")
+    code = SMS_FIXED_CODE or ("%06d" % random.randint(0, 999999))
     with _codes_lock:
         _codes[phone] = {"code": code, "exp": time.time() + SMS_TTL, "tries": 0}
     # 生产环境在这里调用短信服务商 API，把 code 发给用户，不要返回 code
     if not DEV_MODE:
         raise RuntimeError("未配置短信服务商，请在 auth.py: send_sms() 接入后再关闭 DEV_MODE")
-    print("[SMS] %s -> %s" % (phone, code))
-    return {"ttl": SMS_TTL, "dev_code": code, "dev_mode": True}
+    print("[SMS] %s -> %s" % (phone, "******" if SMS_FIXED_CODE else code))
+    return {
+        "ttl": SMS_TTL,
+        "dev_code": "" if SMS_FIXED_CODE else code,   # 固定码模式不回显
+        "dev_mode": True,
+        "fixed": bool(SMS_FIXED_CODE),
+    }
 
 
 def verify_sms(phone, code):

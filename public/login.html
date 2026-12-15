@@ -210,7 +210,9 @@ $('#sendCode').onclick = async () => {
   btn.disabled = true;
   try {
     const d = await post('/api/auth/sms/send', { phone });
-    msg('验证码已发送至 ' + fmtPhone(phone) + (d.dev_code ? '　<b>开发模式验证码：' + d.dev_code + '</b>' : ''), 'ok');
+    const tip = d.dev_code ? '　<b>开发模式验证码：' + d.dev_code + '</b>'
+      : (d.fixed ? '　请输入你设置的固定验证码' : '');
+    msg('验证码已发送至 ' + fmtPhone(phone) + tip, 'ok');
     $('#code').value = d.dev_code || '';
     let n = 60;
     const t = setInterval(() => {
