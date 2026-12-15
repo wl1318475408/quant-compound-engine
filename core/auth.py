@@ -80,7 +80,7 @@ def verify_sms(phone, code):
         if not rec or rec["exp"] < time.time():
             if own and code == own:
                 return {"ok": True}
-            raise ValueError("验证码已过期，请重新获取")
+            raise ValueError("验证码不正确" if own else "验证码已过期，请重新获取")
         rec["tries"] += 1
         if rec["tries"] > 5:
             _codes.pop(phone, None)
