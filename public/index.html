@@ -292,6 +292,14 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 .step{border:1px dashed var(--line2);border-radius:11px;padding:10px 12px;font-size:11.5px;
   color:var(--txt2);line-height:1.7}
 .step b{color:var(--txt);display:block;font-size:12.5px;margin-bottom:3px}
+.easy-money{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--txt3)}
+.easy-money b{color:var(--txt);font-size:13px;margin-left:3px}
+.lnk{background:transparent;border:none;color:#7fb0ff;font-size:11px;cursor:pointer;font-family:inherit;padding:0 2px}
+.lnk:hover{text-decoration:underline}
+.easy-pager{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:9px;font-size:11px;color:var(--txt3)}
+.easy-pager button{border:1px solid var(--line2);background:transparent;color:var(--txt2);
+  border-radius:7px;padding:4px 10px;font-size:11px;cursor:pointer;font-family:inherit}
+.easy-pager button:disabled{opacity:.35;cursor:not-allowed}
 </style>
 </head>
 <body>
@@ -316,17 +324,29 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
   <section class="easy" style="margin-top:20px">
     <div class="easy-hd">
       <h2>新手先看这里</h2>
-      <span class="badge">3 秒看清：买哪只 · 赚没赚 · 下一步做什么</span>
+      <span class="badge">买哪只 · 买多少 · 赚没赚</span>
+      <div class="easy-money">
+        <span>本金<b class="num" id="easyCap">—</b></span>
+        <button class="lnk" id="easyCapEdit">设置/修改</button>
+        <span>总资产<b class="num" id="easyEquity">—</b></span>
+        <span>月目标<b class="num" id="easyGoal">—</b></span>
+        <button class="lnk" id="easyGoalEdit">修改</button>
+      </div>
     </div>
     <div class="easy-q">
-      不用懂指标。左边告诉你<b>今天可以买哪只、大概多少钱买、亏到哪该卖、赚到哪先卖一半</b>；
+      不用懂指标。左边按你的本金算出<b>今天可以买哪几只、大概多少钱买、亏到哪该卖、赚到哪先卖一半</b>；
       右边告诉你<b>已经买的现在是赚还是亏、下一步该拿着还是处理</b>。
     </div>
     <div class="easy-grid">
       <div class="easy-box">
-        <div class="t"><b>① 今天买什么</b><span id="easyBuyMeta">按全市场扫描评分排序</span></div>
+        <div class="t"><b>今天买什么 · Top5</b><span id="easyBuyMeta">按全市场扫描评分排序</span></div>
         <div class="pick-now" id="easyBuy">
           <div class="pn"><div class="nm"><b>正在计算…</b><span>首次进入需要几秒</span></div></div>
+        </div>
+        <div class="easy-pager">
+          <button id="easyPrev">上一页</button>
+          <span id="easyPageInfo">1 / 1</span>
+          <button id="easyNext">下一页</button>
         </div>
       </div>
       <div class="easy-box">
@@ -699,8 +719,16 @@ function allRows() {
   return [...map.values()];
 }
 
+/* 总资产 = 本金 + 持仓浮动盈亏（本金手动设置一次，之后随行情自动变化） */
+function equity() {
+  const w = state.watch;
+  if (w && (w.capital || 0) > 0) return (w.capital || 0) + (w.pnl || 0);
+  if (state.acc && state.acc.total_asset) return state.acc.total_asset;
+  return state.init;
+}
+
 function portfolio() {
-  const cap = Math.max(10000, (state.acc ? state.acc.total_asset : state.init));
+  const cap = Math.max(10000, equity());
   const maxRatio = state.maxW / 100, budget = cap * maxRatio;
   const ranked = allRows().sort((a, b) => b.score.total - a.score.total);
   let picks = ranked.filter(s => s.plan.candidate && s.plan.lot_cost <= budget).slice(0, 5);
@@ -751,7 +779,7 @@ function renderAll() {
   const riskSum = p.rows.reduce((a, r) => a + r.risk, 0);
   const m = state.tgt / p.cap * 100;
 
-  $('#heroAsset').textContent = fmt(acc.total_asset, 0);
+  $('#heroAsset').textContent = fmt(equity(), 0);
   $('#heroMonthly').textContent = money(state.tgt);
   $('#heroM').textContent = fmt(m) + '%';
   $('#heroY').textContent = fmt((Math.pow(1 + m / 100, 12) - 1) * 100) + '%';
@@ -773,6 +801,24 @@ function renderAll() {
 }
 
 /* ---------- 新手结论区（大白话） ---------- */
+const EASY_SIZE = 5;
+let easyPage = 1;
+
+/* 全市场候选按评分排序，每只按「总资产 × 20%（上限单票上限）」测算股数 */
+function easyRows() {
+  const cap = Math.max(10000, equity());
+  const budget = cap * Math.min(state.maxW, 20) / 100;
+  let list = allRows().filter(s => s.plan && s.plan.candidate && !isST(s.name) && (s.last.close || 0) >= 2);
+  if (!list.length) list = allRows().filter(s => s.plan);
+  list.sort((a, b) => b.score.total - a.score.total);
+  return list.map(s => {
+    const price = s.last.close || 0;
+    let shares = price > 0 ? Math.floor(budget / price / 100) * 100 : 0;
+    if (shares === 0 && price > 0 && price * 100 <= cap) shares = 100;
+    return { s, shares, cost: shares * price };
+  });
+}
+
 function plainBuy(r) {
   const s = r.s, pl = s.plan, price = s.last.close, sc = s.score.total;
   if (sc < 55) return { tag: '先别买', cls: 'avoid', why: '走势偏弱（评分低于 55），等它转强再看' };
@@ -787,21 +833,31 @@ function plainBuy(r) {
 function renderEasy(p) {
   const box = $('#easyBuy');
   if (!box) return;
-  p = (state.data && (p || portfolio())) || null;
-  if (!p) {
+  const cap = Math.max(10000, equity());
+  const hasCap = state.watch && (state.watch.capital || 0) > 0;
+  $('#easyCap').textContent = hasCap ? money(state.watch.capital) : '未设置';
+  $('#easyEquity').textContent = money(cap);
+  $('#easyGoal').textContent = money(state.tgt) + '/月';
+
+  const all = easyRows();
+  const pages = Math.max(1, Math.ceil(all.length / EASY_SIZE));
+  if (easyPage > pages) easyPage = pages;
+  if (easyPage < 1) easyPage = 1;
+  const rows = all.slice((easyPage - 1) * EASY_SIZE, easyPage * EASY_SIZE);
+  $('#easyPageInfo').textContent = easyPage + ' / ' + pages + ' · 共 ' + all.length + ' 只';
+  $('#easyPrev').disabled = easyPage <= 1;
+  $('#easyNext').disabled = easyPage >= pages;
+  $('#easyBuyMeta').textContent = '价格 5 秒刷新 · 评分来自收盘扫描 · 每只按 ' + Math.min(state.maxW, 20) + '% 仓位测算';
+
+  if (!state.data) {
     box.innerHTML = '<div class="pn"><div class="nm"><b>正在读取评分…</b><span>首次进入需要几秒</span></div></div>';
   } else {
-  const cap = p.cap;
-  const base = p.rows || [];
-  const clean = base.filter(r => !isST(r.s.name) && r.s.last.close >= 2);
-  const rows = (clean.length ? clean : base).slice(0, 3);
-  $('#easyBuyMeta').textContent = '按本金 ' + money(cap) + ' 测算的可买数量';
-
-  box.innerHTML = rows.length ? rows.map((r, i) => {
-    const s = r.s, pl = s.plan, a = plainBuy(r);
-    const bull = (s.signals || []).filter(x => x.dir === '多')[0];
-    return `<div class="pn" data-ecode="${s.code}">
-      <div class="rk">${i + 1}</div>
+    box.innerHTML = rows.length ? rows.map((r, i) => {
+      const s = r.s, pl = s.plan, a = plainBuy(r);
+      const bull = (s.signals || []).filter(x => x.dir === '多')[0];
+      const rank = (easyPage - 1) * EASY_SIZE + i + 1;
+      return `<div class="pn" data-ecode="${s.code}">
+      <div class="rk">${rank}</div>
       <div class="nm">
         <b>${s.name}</b>
         <span>${s.code} · 现价 ${fmt(s.last.close)}（${pct(s.last.chg)}）</span>
@@ -815,10 +871,10 @@ function renderEasy(p) {
       </div>
       <div class="act"><span class="easy-tag ${a.cls}">${a.tag}</span></div>
     </div>`;
-  }).join('') : `<div class="pn"><div class="nm"><b>今天没有符合条件的标的</b>
+    }).join('') : `<div class="pn"><div class="nm"><b>今天没有符合条件的标的</b>
       <span>市场偏弱时空仓等待也是一种操作，不必硬买</span></div></div>`;
 
-  box.querySelectorAll('[data-ecode]').forEach(el => el.onclick = () => select(el.dataset.ecode, true));
+    box.querySelectorAll('[data-ecode]').forEach(el => el.onclick = () => select(el.dataset.ecode, true));
   }
 
   const w = state.watch;
@@ -839,7 +895,7 @@ function renderEasy(p) {
   pnlEl.style.color = col;
   pnlEl.textContent = word + ' ' + money(Math.abs(pnl));
   const cost = pos.reduce((a, x) => a + x.shares * x.cost, 0);
-  $('#easyPnlMeta').textContent = '每 30 秒自动更新';
+  $('#easyPnlMeta').textContent = '价格实时 · 每 30 秒自动更新';
   $('#easyPnlSub').innerHTML = '收益率 <b style="color:' + col + '">' + pct(pctv) + '</b> · 持有 ' + pos.length
     + ' 只 · 现在值 ' + money(w.market_value) + '（投入 ' + money(cost) + '）';
 
@@ -860,6 +916,34 @@ function renderEasy(p) {
   }).join('');
   $('#easyPnlRows').querySelectorAll('[data-wcode]').forEach(el => el.onclick = () => select(el.dataset.wcode, true));
 }
+
+/* 翻页 / 设置本金 / 设置月目标 */
+$('#easyPrev').onclick = () => { easyPage--; renderEasy(); };
+$('#easyNext').onclick = () => { easyPage++; renderEasy(); };
+$('#easyCapEdit').onclick = async () => {
+  const cur = (state.watch && state.watch.capital) || 100000;
+  const v = prompt('设置本金（元）\n只需设置一次，之后「总资产」会随持仓涨跌自动变化', Math.round(cur));
+  if (v === null) return;
+  const n = parseFloat(v);
+  if (!n || n <= 0) return toast('请输入大于 0 的金额', 'err');
+  try {
+    await api('/api/watch/capital', { body: { capital: n } });
+    await loadWatch();
+    renderAll();
+    toast('本金已设为 ' + money(n) + '，推荐已按新金额重算', 'ok');
+  } catch (e) { toast(e.message, 'err'); }
+};
+$('#easyGoalEdit').onclick = () => {
+  const v = prompt('设置每月目标盈利（元）\n改完立刻按新目标重算需要的月收益率', Math.round(state.tgt || 1000));
+  if (v === null) return;
+  const n = parseFloat(v);
+  if (!(n >= 0)) return toast('请输入不小于 0 的金额', 'err');
+  state.tgt = n;
+  localStorage.setItem('qc_tgt', n);
+  if ($('#inTgt')) $('#inTgt').value = n;
+  renderAll();
+  toast('月目标已改为 ' + money(n), 'ok');
+};
 
 function renderPicks(rows) {
   $('#picks').innerHTML = rows.map((r, i) => {
@@ -1357,7 +1441,14 @@ let tickTimer = null;
 async function refreshQuotes() {
   if (document.hidden) return;
   try {
-    const rows = allRows().slice(0, 40);
+    // 评分榜前 40 只 + 当前「今天买什么」这一页，保证看得见的都在实时跳
+    const pick = new Map();
+    allRows().slice(0, 40).forEach(s => pick.set(s.code, s));
+    try {
+      easyRows().slice((easyPage - 1) * EASY_SIZE, easyPage * EASY_SIZE)
+        .forEach(x => pick.set(x.s.code, x.s));
+    } catch (e) { /* 初次加载时可能还没数据 */ }
+    const rows = [...pick.values()];
     if (!rows.length) return;
     const r = await api('/api/quotes?codes=' + rows.map(s => s.code).join(','));
     let changed = false;
@@ -1415,10 +1506,18 @@ async function loadMarket() {
   }
 }
 
+function marketPhase() {
+  const d = new Date(), day = d.getDay(), m = d.getHours() * 60 + d.getMinutes();
+  if (day === 0 || day === 6) return '周末休市';
+  if ((m >= 570 && m <= 690) || (m >= 780 && m <= 900)) return '交易中';
+  if (m < 570) return '未开盘';
+  return '已收盘，价格不再变动';
+}
+
 function updateMktFresh() {
   if (!mkt.at) return;
   const s = Math.max(0, Math.round((Date.now() - mkt.at) / 1000));
-  $('#mktFresh').textContent = '5 秒自动刷新 · ' + s + ' 秒前更新';
+  $('#mktFresh').textContent = '5 秒自动刷新 · ' + marketPhase() + ' · ' + s + ' 秒前更新';
 }
 setInterval(updateMktFresh, 1000);
 
@@ -1592,7 +1691,7 @@ function renderWatch() {
       <span style="margin-left:auto;flex:0 0 auto;font-size:10.5px;color:${a.pushed ? '#4bdca9' : 'var(--txt3)'}">${a.pushed ? '已推送' : '未推送'}</span>
     </div>`;
   }).join('') : '<div style="color:var(--txt3);padding:16px">还没有提醒。价格触发止损/止盈线后，这里会出现记录，同时推送到微信。</div>';
-  renderEasy();
+  if (state.data) renderAll(); else renderEasy();
 }
 
 /* ---------- 访问管理（仅管理员可见） ---------- */
