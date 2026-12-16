@@ -36,7 +36,7 @@ if [ "$ok" != "1" ]; then
   exit 1
 fi
 
-git -C "$APP_DIR" reset --hard "origin/$BRANCH"
+git -C "$APP_DIR" reset --hard FETCH_HEAD
 chown -R quant:quant "$APP_DIR"
 
 echo "重启服务……"
