@@ -29,7 +29,7 @@ SORT_FIELDS = {
     "volume": "volume", "turnover": "turnoverratio", "pe": "per", "pb": "pb",
     "total_cap": "mktcap", "float_cap": "nmc", "code": "symbol",
 }
-PAGE_TTL = 3.0          # 行情分页缓存（秒）
+PAGE_TTL = 8.0          # 行情分页缓存（秒）：与前端 5 秒轮询配合，避免每轮都回源
 
 _db = store.Store("universe.json")
 _lock = threading.RLock()
@@ -249,51 +249,12 @@ def search(q, limit=30):
     return [x for _, _, x in hit[:limit]]
 
 
-def _merge_live(row, q):
-    """新浪负责全市场排序，当前页价格字段以腾讯快照为准"""
-    merged = dict(row)
-    for key in ("price", "change", "change_pct", "prev_close", "open", "high", "low",
-                "volume", "amount", "turnover", "pe", "pb", "total_cap", "float_cap"):
-        value = q.get(key)
-        if key == "price" and not value:
-            continue
-        if value is not None:
-            merged[key] = value
-    full_ts = q.get("ts") or ""
-    merged.update({
-        "source": q.get("source") or "tencent",
-        "ts": full_ts[11:] if len(full_ts) >= 19 else full_ts,
-        "quote_time": full_ts,
-        "suspended": not merged.get("price"),
-    })
-    return merged
-
-
-def _with_live(data):
-    """每次请求都刷新当前页快照，即使排行榜分页命中缓存也不返回旧价格"""
-    from . import quotes
-
-    out = dict(data)
-    rows = out.get("rows") or []
-    if not rows:
-        out.update({"live_rows": 0, "quote_time": ""})
-        return out
-    try:
-        live = quotes.fetch_quotes([r["code"] for r in rows])
-    except Exception:
-        live = {}
-    merged = [_merge_live(r, live[r["code"]]) if r["code"] in live else dict(r) for r in rows]
-    out["rows"] = merged
-    out["live_rows"] = sum(1 for r in merged if r.get("quote_time"))
-    out["quote_time"] = max((r.get("quote_time") or "" for r in merged), default="")
-    out["updated"] = time.strftime("%Y-%m-%d %H:%M:%S")
-    out["source"] = ("腾讯财经 L1 快照 + 新浪全市场排序" if out["live_rows"]
-                     else "新浪财经 L1 快照（个股快照暂未连接）")
-    return out
-
-
 def market_page(page=1, size=20, sort="change_pct", order="desc"):
-    """全市场行情分页：新浪服务端排序，当前页腾讯快照实时补价"""
+    """全市场行情分页：新浪服务端排序 + 分页，价格与行情时间均取新浪本页快照
+
+    注意：不再对当前页额外叠加腾讯快照。新浪本页已带价格与逐票 ticktime，
+    少一次上游请求，把腾讯配额留给「今天买什么」和持仓盯盘。
+    """
     page = max(1, int(page or 1))
     size = max(5, min(100, int(size or 20)))
     sort = sort if sort in SORT_FIELDS else "change_pct"
@@ -305,10 +266,13 @@ def market_page(page=1, size=20, sort="change_pct", order="desc"):
         if hit and now - hit[0] < PAGE_TTL:
             out = dict(hit[1])
             out["cached"] = True
-            return _with_live(out)
+            out["server_time"] = time.strftime("%Y-%m-%d %H:%M:%S")
+            return out
     rows = _sina_page(page, size, SORT_FIELDS[sort], 0 if order == "desc" else 1)
+    quotes_rows = [_row_to_quote(r) for r in rows]
     # 总条数取清单规模（新浪分页不返回 total）
     total = _meta()["count"] or 5581
+    times = [r["ts"] for r in quotes_rows if r.get("ts")]
     data = {
         "total": total,
         "page": page,
@@ -316,13 +280,16 @@ def market_page(page=1, size=20, sort="change_pct", order="desc"):
         "pages": (total + size - 1) // size if total else 0,
         "sort": sort,
         "order": order,
-        "rows": [_row_to_quote(r) for r in rows],
+        "rows": quotes_rows,
+        "live_rows": sum(1 for r in quotes_rows if r.get("price")),
+        "quote_time": max(times) if times else "",
         "updated": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "source": "新浪财经 L1 延时行情",
+        "server_time": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "source": "新浪财经 L1 快照（全市场排序）",
         "cached": False,
     }
     with _lock:
         if len(_pages) > 400:
             _pages.clear()
         _pages[key] = (now, data)
-    return _with_live(data)
+    return data

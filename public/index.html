@@ -853,8 +853,8 @@ function renderEasy(p) {
   $('#easyPageInfo').textContent = easyPage + ' / ' + pages + ' · 共 ' + all.length + ' 只';
   $('#easyPrev').disabled = easyPage <= 1;
   $('#easyNext').disabled = easyPage >= pages;
-  $('#easyBuyMeta').textContent = '快照 ' + (state.quoteTime ? state.quoteTime.slice(11) : '连接中') +
-    ' · 盘中 3 秒/盘后 15 秒 · 评分每日更新';
+  $('#easyBuyMeta').textContent = '快照 ' + (state.quoteHm || '连接中') +
+    ' · 盘中 5 秒/盘后 15 秒 · 评分每日更新';
 
   if (!state.data) {
     box.innerHTML = '<div class="pn"><div class="nm"><b>正在读取评分…</b><span>首次进入需要几秒</span></div></div>';
@@ -1457,17 +1457,24 @@ function marketPhase() {
   return '已收盘';
 }
 
-function pollMs() { return marketPhase() === '交易中' ? 3000 : 15000; }
+function pollMs() { return marketPhase() === '交易中' ? 5000 : 15000; }
+
+/* 统一把 "2026-12-15 15:00:03" / "15:00:03" 归一成 HH:MM:SS */
+function hm(ts) {
+  if (!ts) return '';
+  return ts.length >= 19 ? ts.slice(11, 19) : ts.slice(0, 8);
+}
 
 function setQuoteStatus(ok, quoteTime) {
   if (ok) state.quoteAt = Date.now();
-  if (quoteTime && (!state.quoteTime || quoteTime > state.quoteTime)) state.quoteTime = quoteTime;
+  const t = hm(quoteTime);
+  if (t && (!state.quoteHm || t > state.quoteHm)) state.quoteHm = t;
   state.quoteError = !ok;
   const chip = $('#quoteChip'), label = $('#quoteStatus');
   chip.classList.toggle('error', !ok);
   chip.classList.toggle('closed', ok && marketPhase() !== '交易中');
   if (!ok) label.textContent = '行情连接异常';
-  else if (marketPhase() === '交易中') label.textContent = '行情已连接 ' + (state.quoteTime ? state.quoteTime.slice(11) : '');
+  else if (marketPhase() === '交易中') label.textContent = '行情已连接 ' + (state.quoteHm || '');
   else label.textContent = marketPhase() + ' · 显示最新价';
 }
 
@@ -1506,7 +1513,7 @@ async function refreshQuotes() {
   }
 }
 
-/* ---------- 全市场行情（全市场排序 + 当前页实时快照） ---------- */
+/* ---------- 全市场行情（新浪全市场排序分页 · 5 秒轮询） ---------- */
 const mkt = { page: 1, size: 20, sort: 'change_pct', order: 'desc', total: 0, pages: 0,
   at: 0, req: 0, prices: {}, quoteTime: '' };
 
@@ -1539,8 +1546,9 @@ async function loadMarket() {
     mkt.total = d.total; mkt.pages = d.pages; mkt.at = Date.now(); mkt.quoteTime = d.quote_time || '';
     $('#hdCount').textContent = Number(d.total).toLocaleString('zh-CN') + ' 只';
     $('#mktCount').textContent = Number(d.total).toLocaleString('zh-CN') + ' 只';
-    $('#mktMeta').textContent = d.source + ' · 当前页快照 ' + (d.live_rows || 0) + '/' + d.rows.length +
-      ' · ' + (d.quote_time || '暂无行情时间');
+    $('#mktMeta').textContent = d.source + ' · 有效报价 ' + (d.live_rows || 0) + '/' + d.rows.length +
+      ' · 行情时间 ' + (d.quote_time || '—') + ' · 取数 ' + (d.server_time || '').slice(11) +
+      (d.cached ? '（缓存）' : '');
     $('#mktPageInfo').textContent = '第 ' + d.page + ' / ' + d.pages + ' 页 · 每页 ' + d.size + ' 条';
     $('#mktPrev').disabled = d.page <= 1;
     $('#mktNext').disabled = d.page >= d.pages;
