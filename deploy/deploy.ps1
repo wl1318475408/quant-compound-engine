@@ -111,7 +111,8 @@ if ($LASTEXITCODE -ne 0) {
     Fail "远程执行失败，看日志：ssh -i `"$Key`" $Server `"journalctl -u quant-engine -n 50 --no-pager`""
 }
 $result | Out-Host
-if ($result -notmatch "active") { Fail "服务没有变成 active，请查看上面的输出" }
+$text = ($result -join "`n")
+if ($text -notmatch "active") { Fail "服务没有变成 active，请查看上面的输出" }
 
 # 9. 收尾
 Remove-Item $tar -Force -ErrorAction SilentlyContinue
