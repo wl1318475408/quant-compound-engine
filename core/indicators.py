@@ -4,271 +4,335 @@
 所有指标均基于日频 K 线（前复权）计算，口径与同花顺/通达信一致：
 MA / MACD(12,26,9) / RSI14 / KDJ(9,3,3) / ATR14 / BOLL(20,2)
 """
-import math
+# ↑ 第 1 行 `# -*- coding: utf-8 -*-` 是“编码声明”，告诉 Python 本文件用 UTF-8 编码读取（Python 3 默认就是 UTF-8，保留是为了兼容性）。
+# ↑ 第 2~6 行用三个双引号包起来的内容是“文档字符串 docstring”，作用类似 Java 类/文件顶部的 Javadoc，用来说明本模块的用途；原样保留未做改动。
+import math  # 导入 Python 标准库里的 math 模块（类似 Java 的 import java.lang.Math），后面会用到它的开方 math.sqrt() 与对数 math.log()
 
-FACTOR_WEIGHT = {"trend": 0.28, "momentum": 0.22, "timing": 0.20, "volume": 0.15, "risk": 0.15}
-
-
-def sma(x, n):
-    r = [None] * len(x)
-    s = 0.0
-    for i, v in enumerate(x):
-        s += v
-        if i >= n:
-            s -= x[i - n]
-        if i >= n - 1:
-            r[i] = s / n
-    return r
+FACTOR_WEIGHT = {"trend": 0.28, "momentum": 0.22, "timing": 0.20, "volume": 0.15, "risk": 0.15}  # 定义模块级常量“五因子权重”字典；Python 的 dict（字典）类似 Java 的 HashMap<String, Double>：花括号 {} 包裹、键值对写成 "键": 值、逗号分隔；五个键分别是 趋势/动量/时机/量能/风险 的权重，相加 = 1.0；变量名全大写是“常量”的命名约定
 
 
-def ema(x, n):
-    r = [None] * len(x)
-    k = 2.0 / (n + 1)
-    prev = None
-    for i, v in enumerate(x):
-        prev = v if prev is None else v * k + prev * (1 - k)
-        r[i] = prev
-    return r
+# ---------------------------------------------------------------------------
+# 函数 sma：计算简单移动平均线 SMA（Simple Moving Average），即 MA5/MA10/MA20/MA60
+# Python 的 def 相当于 Java 的“定义方法”；Python 用“缩进”代替大括号 {}，行尾冒号 : 相当于左大括号 {
+# Python 不需要声明参数类型和返回值类型（动态类型）
+# ---------------------------------------------------------------------------
+def sma(x, n):  # 定义函数 sma；形参 x = 输入数值序列（这里是 list，类似 Java 的 ArrayList<Double>），n = 均线周期（如 5/10/20/60）
+    r = [None] * len(x)  # 初始化结果列表：[None] 是只含一个 null 的列表，乘以 len(x) 会把它重复成长度等于输入长度的新列表，元素全是 None（类似 Java 的 new Double[len]，初始全为 null）；None 等价于 Java 的 null
+    s = 0.0  # 累加“当前窗口内数值之和”的变量，初始化为浮点数 0.0
+    for i, v in enumerate(x):  # enumerate(x) 在遍历时同时给出“下标 i”和“元素值 v”，等价于 Java 的 for (int i = 0; i < x.size(); i++) { double v = x.get(i); ... }；Python 没有大括号，循环体靠缩进表示
+        s += v  # 把当前值 v 累加进窗口和 s（+= 与 Java 相同）
+        if i >= n:  # 当滑出窗口左边界时（下标 i >= n），需要把最旧的那个值从和中减掉
+            s -= x[i - n]  # 减去下标 i-n 处的旧值，使窗口长度恒为 n；x[i - n] 是列表下标访问（从 0 开始，与 Java 数组相同）
+        if i >= n - 1:  # 从下标 n-1 开始，窗口内已凑满 n 个数，可以求均值
+            r[i] = s / n  # 均值 = 窗口和 / 周期 n，写入结果列表第 i 位（Python 3 中 / 永远是浮点除法）
+    return r  # 返回均线结果列表（前 n-1 个位置仍是 None）
 
 
-def macd(c):
-    e12, e26 = ema(c, 12), ema(c, 26)
-    dif = [a - b for a, b in zip(e12, e26)]
-    dea = ema(dif, 9)
-    hist = [2 * (a - b) for a, b in zip(dif, dea)]
-    return dif, dea, hist
+# ---------------------------------------------------------------------------
+# 函数 ema：计算指数移动平均线 EMA（Exponential Moving Average）
+# ---------------------------------------------------------------------------
+def ema(x, n):  # 定义函数 ema；形参 x = 输入序列，n = 周期
+    r = [None] * len(x)  # 结果列表，长度与输入一致，初始元素全为 None（null）
+    k = 2.0 / (n + 1)  # 平滑系数 k = 2/(n+1)，这里用 2.0 保证是浮点除法
+    prev = None  # 保存“上一期 EMA 值”的变量，初始为 None（null），表示还没有值
+    for i, v in enumerate(x):  # 带下标遍历序列（同 sma 里的写法）
+        prev = v if prev is None else v * k + prev * (1 - k)  # 三元表达式 `A if 条件 else B`，等价于 Java 的 `条件 ? A : B`；首期（prev 为 None）直接取原值 v，之后用递推公式：今日值*k + 上期值*(1-k)。`is None` 用于判断是否为 null（Python 中 None 是单例，惯用 is 比较）
+        r[i] = prev  # 把当前 EMA 值存入结果第 i 位
+    return r  # 返回 EMA 序列
 
 
-def rsi(c, n=14):
-    r = [None] * len(c)
-    if len(c) <= n:
-        return r
-    gain = loss = 0.0
-    for i in range(1, n + 1):
-        ch = c[i] - c[i - 1]
-        gain += max(ch, 0.0)
-        loss += max(-ch, 0.0)
-    ag, al = gain / n, loss / n
-    r[n] = 100.0 if al == 0 else 100 - 100 / (1 + ag / al)
-    for i in range(n + 1, len(c)):
-        ch = c[i] - c[i - 1]
-        ag = (ag * (n - 1) + max(ch, 0.0)) / n
-        al = (al * (n - 1) + max(-ch, 0.0)) / n
-        r[i] = 100.0 if al == 0 else 100 - 100 / (1 + ag / al)
-    return r
+# ---------------------------------------------------------------------------
+# 函数 macd：计算 MACD 指标（参数固定 12、26、9）
+# ---------------------------------------------------------------------------
+def macd(c):  # 定义函数 macd；形参 c = 收盘价序列（list）
+    e12, e26 = ema(c, 12), ema(c, 26)  # 同时给两个变量赋值（右侧先算好再逐个赋给左侧）；分别调用上面定义的 ema 函数两次求 12 日 EMA 和 26 日 EMA；每次调用的实参：c = 收盘价序列，12 / 26 = 周期
+    dif = [a - b for a, b in zip(e12, e26)]  # 列表推导式（类似 Java 的 Stream.map 后收集成 List）：zip 把两个列表按位置两两配对成 (a, b) 元组，再对每对计算 a-b；这里得到 MACD 的快线 DIF = EMA12 - EMA26
+    dea = ema(dif, 9)  # 调用 ema 函数计算慢线 DEA（即 DIF 的 9 日 EMA）；实参：dif = 刚算出的 DIF 序列，9 = 周期
+    hist = [2 * (a - b) for a, b in zip(dif, dea)]  # 列表推导式：对 DIF 与 DEA 每一对计算 2*(DIF - DEA)，得到 MACD 柱状值（红绿柱）
+    return dif, dea, hist  # 返回一个三元组 tuple（用逗号分隔多个返回值，类似 Java 里封装一个不可变的多字段结果对象/record）；调用方可用 `a, b, c = macd(c)` 解包接收
 
 
-def kdj(h, l, c, n=9):
-    K, D, J = [None] * len(c), [None] * len(c), [None] * len(c)
-    k = d = 50.0
-    for i in range(len(c)):
-        if i < n - 1:
-            continue
-        hh, ll = max(h[i - n + 1:i + 1]), min(l[i - n + 1:i + 1])
-        rsv = 50.0 if hh == ll else (c[i] - ll) / (hh - ll) * 100
-        k = 2 / 3 * k + 1 / 3 * rsv
-        d = 2 / 3 * d + 1 / 3 * k
-        K[i], D[i], J[i] = k, d, 3 * k - 2 * d
-    return K, D, J
+# ---------------------------------------------------------------------------
+# 函数 rsi：计算 RSI 相对强弱指标（Wilder 平滑法）
+# 形参 n=14 是“默认参数”：调用时不传 n 就取 14（类似 Java 里多写一个重载方法省掉参数）
+# ---------------------------------------------------------------------------
+def rsi(c, n=14):  # 定义函数 rsi；形参 c = 收盘价序列，n = 周期，默认 14
+    r = [None] * len(c)  # 结果列表，长度等于收盘价个数，初始全为 None（null）
+    if len(c) <= n:  # 如果数据长度不超过周期 n，数据不足无法计算
+        return r  # 提前返回全 null 的结果列表
+    gain = loss = 0.0  # 连续赋值：gain（累计涨幅）和 loss（累计跌幅）都初始化为浮点数 0.0
+    for i in range(1, n + 1):  # range(1, n+1) 生成 1,2,...,n 的整数（含头不含尾），等价于 Java 的 for (int i = 1; i <= n; i++)，用于计算前 n 期的平均涨跌幅
+        ch = c[i] - c[i - 1]  # 今日相对昨日的涨跌额 = 今日收盘 - 昨日收盘
+        gain += max(ch, 0.0)  # 调用内置函数 max 取两数较大值（实参：ch = 涨跌额，0.0 = 下限）：上涨则累加涨幅，下跌则加 0
+        loss += max(-ch, 0.0)  # -ch 取涨跌额的相反数：下跌（此时 -ch 为正）则累加跌幅，否则加 0
+    ag, al = gain / n, loss / n  # 同时赋值（元组解包）：ag = 前 n 期平均涨幅，al = 前 n 期平均跌幅
+    r[n] = 100.0 if al == 0 else 100 - 100 / (1 + ag / al)  # 三元表达式：若平均跌幅 al 为 0（全是上涨）则 RSI = 100；否则按公式 RSI = 100 - 100/(1 + 平均涨幅/平均跌幅) 计算，写入结果下标 n
+    for i in range(n + 1, len(c)):  # 从下标 n+1 一直遍历到最后一根 K 线，逐日递推 RSI（等价于 Java 的 for (int i = n+1; i < len; i++)）
+        ch = c[i] - c[i - 1]  # 今日涨跌额
+        ag = (ag * (n - 1) + max(ch, 0.0)) / n  # 平滑更新平均涨幅：(上期均值*(n-1) + 今日正向涨幅) / n
+        al = (al * (n - 1) + max(-ch, 0.0)) / n  # 平滑更新平均跌幅：(上期均值*(n-1) + 今日负向跌幅) / n
+        r[i] = 100.0 if al == 0 else 100 - 100 / (1 + ag / al)  # 用同样的三元公式计算当日 RSI 并写入结果
+    return r  # 返回 RSI 序列（前 n 个位置为 None）
 
 
-def atr(h, l, c, n=14):
-    tr = []
-    for i in range(len(c)):
-        tr.append(h[i] - l[i] if i == 0 else max(h[i] - l[i], abs(h[i] - c[i - 1]), abs(l[i] - c[i - 1])))
-    r = [None] * len(c)
-    a = sum(tr[:n]) / n
-    r[n - 1] = a
-    for i in range(n, len(c)):
-        a = (a * (n - 1) + tr[i]) / n
-        r[i] = a
-    return r
+# ---------------------------------------------------------------------------
+# 函数 kdj：计算 KDJ 随机指标（默认 9 日，K、D 平滑用 1/3 与 2/3）
+# ---------------------------------------------------------------------------
+def kdj(h, l, c, n=9):  # 定义函数 kdj；形参 h = 最高价序列，l = 最低价序列，c = 收盘价序列，n = 周期，默认 9
+    K, D, J = [None] * len(c), [None] * len(c), [None] * len(c)  # 同时初始化 K、D、J 三条结果列表，长度都等于收盘价个数、元素全为 None（null）
+    k = d = 50.0  # K、D 的递推中间值，初始都为 50.0（连续赋值）
+    for i in range(len(c)):  # 遍历每一天的下标（等价于 Java 的 for (int i = 0; i < len; i++)）
+        if i < n - 1:  # 前 n-1 天（下标 0 到 n-2）凑不满一个 n 日窗口
+            continue  # continue 与 Java 相同：跳过本次循环的后面的代码，直接进入下一天
+        hh, ll = max(h[i - n + 1:i + 1]), min(l[i - n + 1:i + 1])  # 切片语法 h[a:b] 取下标从 a 到 b-1 的子列表（含头不含尾，类似 Java 的 subList(a, b)）；这里取最近 n 天的最高价子列表，调用 max 求窗口最高价 hh，调用 min 求窗口最低价 ll
+        rsv = 50.0 if hh == ll else (c[i] - ll) / (hh - ll) * 100  # 计算 RSV（未成熟随机值）：若窗口最高价 = 最低价（分母为 0）则默认取 50，否则 (收盘 - 最低)/(最高 - 最低)*100
+        k = 2 / 3 * k + 1 / 3 * rsv  # K 值递推：上期 K 的 2/3 加上当期 RSV 的 1/3
+        d = 2 / 3 * d + 1 / 3 * k  # D 值递推：上期 D 的 2/3 加上当期 K 的 1/3
+        K[i], D[i], J[i] = k, d, 3 * k - 2 * d  # Python 特有的“同时赋值”：右侧先组成元组，再按位置依次赋给左侧三个元素；这里 J = 3K - 2D
+    return K, D, J  # 返回 K、D、J 三个列表组成的元组（类似 Java 返回一个三元组对象），调用方可以解包接收
 
 
-def stdev(x, n):
-    r = [None] * len(x)
-    for i in range(n - 1, len(x)):
-        w = x[i - n + 1:i + 1]
-        m = sum(w) / n
-        r[i] = math.sqrt(sum((v - m) ** 2 for v in w) / n)
-    return r
+# ---------------------------------------------------------------------------
+# 函数 atr：计算 ATR 平均真实波幅（Average True Range）
+# ---------------------------------------------------------------------------
+def atr(h, l, c, n=14):  # 定义函数 atr；形参 h = 最高价序列，l = 最低价序列，c = 收盘价序列，n = 周期，默认 14
+    tr = []  # 创建空列表存放每日“真实波幅 TR”，类似 Java 的 new ArrayList<Double>()
+    for i in range(len(c)):  # 遍历每一天的下标
+        tr.append(h[i] - l[i] if i == 0 else max(h[i] - l[i], abs(h[i] - c[i - 1]), abs(l[i] - c[i - 1])))  # 调用列表的 append 方法把元素追加到末尾（类似 ArrayList.add）；三元表达式：第 0 天没有昨收，直接用“最高 - 最低”；其余天取三者最大：当日振幅、|最高 - 昨收|、|最低 - 昨收|；内置 abs 求绝对值（类似 Math.abs），内置 max 可传多个实参取最大值
+    r = [None] * len(c)  # 结果列表，长度与收盘价个数一致，初始全为 None（null）
+    a = sum(tr[:n]) / n  # 切片 tr[:n] 表示从开头取前 n 个元素（省略起点默认从头开始，含头不含尾）；内置 sum 求和（类似 Stream 求和）；再除以 n 得到首个 ATR
+    r[n - 1] = a  # 第 n-1 位（首个窗口满 n 天处）的 ATR 就是该平均值
+    for i in range(n, len(c)):  # 从下标 n 开始逐日递推
+        a = (a * (n - 1) + tr[i]) / n  # ATR 平滑递推：(上期 ATR*(n-1) + 当日 TR) / n
+        r[i] = a  # 把当日 ATR 写入结果
+    return r  # 返回 ATR 序列
 
 
-def _clamp(v, a=0.0, b=100.0):
-    return max(a, min(b, v))
+# ---------------------------------------------------------------------------
+# 函数 stdev：计算滚动标准差（布林带上下轨使用）
+# ---------------------------------------------------------------------------
+def stdev(x, n):  # 定义函数 stdev；形参 x = 输入序列，n = 窗口长度
+    r = [None] * len(x)  # 结果列表，初始元素全为 None（null）
+    for i in range(n - 1, len(x)):  # range 从 n-1 开始（窗口刚好凑满 n 个的第一个位置）到最后一根
+        w = x[i - n + 1:i + 1]  # 切片取长度为 n 的当前窗口子列表（含头不含尾，i+1 保证包含下标 i 本身）
+        m = sum(w) / n  # 内置 sum 求窗口内数值之和再除以 n，得到窗口均值 m
+        r[i] = math.sqrt(sum((v - m) ** 2 for v in w) / n)  # 调用 math.sqrt 开平方（类似 Math.sqrt）；传入的是“生成器表达式”的结果（类似 Java Stream：对窗口内每个 v 求 (v-m) 的平方，** 是幂运算符），求和后除以 n 得方差，再开方得标准差
+    return r  # 返回标准差序列
 
 
-def _r2(v, n=2):
-    return None if v is None else round(v, n)
+# ---------------------------------------------------------------------------
+# 内部函数 _clamp：限幅（把数值夹在指定区间），函数名前加下划线是“模块内部使用”的约定（类似 Java 的 private）
+# ---------------------------------------------------------------------------
+def _clamp(v, a=0.0, b=100.0):  # 定义函数 _clamp；形参 v = 待限幅的数值，a = 下界（默认 0.0），b = 上界（默认 100.0）
+    return max(a, min(b, v))  # 嵌套调用：先执行内层 min(b, v) 取 v 与上界 b 的较小值，再把结果作为实参传给外层 max(a, ...)，取与下界 a 的较大值，从而把 v 限制在 [a, b] 区间内
 
 
-def analyze(code, name, sector, dates, o, h, l, c, v):
-    """返回该标的的全部指标序列 + 最新快照 + 五因子评分 + 信号 + 交易计划"""
-    n = len(c)
-    if n < 70:
-        raise ValueError("样本不足：至少需要 70 根日K")
+# ---------------------------------------------------------------------------
+# 内部函数 _r2：四舍五入保留 n 位小数（遇到 None 就原样返回 None）
+# ---------------------------------------------------------------------------
+def _r2(v, n=2):  # 定义函数 _r2；形参 v = 待处理的数值（可能是 None），n = 保留的小数位数（默认 2）
+    return None if v is None else round(v, n)  # 三元表达式：当 v 为 None（null）时直接返回 None（避免对空值四舍五入报错）；否则调用内置函数 round 四舍五入保留 n 位小数
 
-    ma5, ma10, ma20, ma60 = sma(c, 5), sma(c, 10), sma(c, 20), sma(c, 60)
-    dif, dea, hist = macd(c)
-    r14 = rsi(c, 14)
-    K, D, J = kdj(h, l, c)
-    a14 = atr(h, l, c, 14)
-    sd20 = stdev(c, 20)
-    i = n - 1
-    rets = [c[k] / c[k - 1] - 1 for k in range(1, n)]
 
-    def ret(k):
-        return (c[i] / c[i - k] - 1) * 100 if i - k >= 0 else 0.0
+# ---------------------------------------------------------------------------
+# 主函数 analyze：对单个股票做全套技术指标计算 + 五因子评分 + 信号 + 交易计划
+# 参数说明（逐个）：
+#   code   = 股票代码（字符串）
+#   name   = 股票名称（字符串）
+#   sector = 所属板块/行业（字符串）
+#   dates  = 日期序列（list）
+#   o      = 开盘价序列（list）
+#   h      = 最高价序列（list）
+#   l      = 最低价序列（list）
+#   c      = 收盘价序列（list）
+#   v      = 成交量序列（list）
+# ---------------------------------------------------------------------------
+def analyze(code, name, sector, dates, o, h, l, c, v):  # 定义主函数 analyze；返回一个大字典，类似 Java 中返回 Map<String, Object>（或封装成 JSON 对象）
+    """返回该标的的全部指标序列 + 最新快照 + 五因子评分 + 信号 + 交易计划"""  # 原 docstring 保留：说明本函数返回的内容结构
+    n = len(c)  # 取收盘价序列长度，即 K 线总根数（相当于 Java 的 c.size()）
+    if n < 70:  # 数据少于 70 根时，MA60 等指标可能不可用
+        raise ValueError("样本不足：至少需要 70 根日K")  # 抛出异常，等价于 Java 的 throw new IllegalArgumentException("...")；ValueError 是 Python 内置异常类型
 
-    hh20, ll20 = max(h[i - 19:i + 1]), min(l[i - 19:i + 1])
-    hh60, ll60 = max(h[i - 59:i + 1]), min(l[i - 59:i + 1])
-    bias20 = (c[i] / ma20[i] - 1) * 100
-    vol5 = sum(v[i - 4:i + 1]) / 5
-    vol20 = sum(v[i - 19:i + 1]) / 20
-    vr = vol5 / vol20 if vol20 else 1.0
-    atr_pct = a14[i] / c[i] * 100
-    recent = rets[-20:]
-    mean20 = sum(recent) / 20
-    ann_vol = math.sqrt(sum((x - mean20) ** 2 for x in recent) / 20) * math.sqrt(244) * 100
-    dd60 = (hh60 - c[i]) / hh60 * 100
-    ma20_slope = (ma20[i] / ma20[i - 5] - 1) * 100
-    up_vol = sum(v[k] for k in range(i - 19, i + 1) if c[k] > c[k - 1])
-    dn_vol = sum(v[k] for k in range(i - 19, i + 1) if c[k] < c[k - 1]) or 1e-9
-    updn = up_vol / dn_vol
+    ma5, ma10, ma20, ma60 = sma(c, 5), sma(c, 10), sma(c, 20), sma(c, 60)  # 连续调用 4 次 sma 函数并解包赋值（Python 一次写 4 个赋值）；每次调用实参：c = 收盘价序列，第二个参数依次为 5 / 10 / 20 / 60（均线周期），分别得到 5/10/20/60 日均线序列
+    dif, dea, hist = macd(c)  # 调用 macd 函数（实参 c = 收盘价序列）返回三元组并解包：dif = 快线 DIF，dea = 慢线 DEA，hist = MACD 柱状值
+    r14 = rsi(c, 14)  # 调用 rsi 函数（实参 c = 收盘价序列，14 = 周期）得到 14 日 RSI 序列
+    K, D, J = kdj(h, l, c)  # 调用 kdj 函数（实参 h = 最高价序列，l = 最低价序列，c = 收盘价序列，周期用默认 9）得到 K、D、J 三条序列
+    a14 = atr(h, l, c, 14)  # 调用 atr 函数（实参 h = 最高价，l = 最低价，c = 收盘价，14 = 周期）得到 14 日平均真实波幅序列
+    sd20 = stdev(c, 20)  # 调用 stdev 函数（实参 c = 收盘价序列，20 = 窗口长度）得到 20 日滚动标准差序列（供布林带用）
+    i = n - 1  # i 表示“最后一根 K 线（最新交易日）”的下标，后面大量用到
+    rets = [c[k] / c[k - 1] - 1 for k in range(1, n)]  # 列表推导式：对 k = 1..n-1 逐个计算日收益率 = 今日收盘/昨日收盘 - 1，得到长度为 n-1 的日收益率列表（类似 Java Stream 的 map + collect）
 
-    # ---------- 五因子 ----------
+    def ret(k):  # 在 analyze 内部再定义嵌套函数 ret（Python 允许函数内定义函数，并自动捕获外层局部变量 i、c，类似 Java 的 lambda 或局部内部类）；形参 k = 向前回看的交易日天数
+        return (c[i] / c[i - k] - 1) * 100 if i - k >= 0 else 0.0  # 三元表达式：若回看 k 天的下标 i-k 不越界，返回 k 日涨跌幅百分比 = (最新收盘/ k 天前收盘 - 1)*100；否则返回 0.0（Java 里直接取会抛越界异常，这里先判断）
+
+    hh20, ll20 = max(h[i - 19:i + 1]), min(l[i - 19:i + 1])  # 切片取最近 20 天的最高价子列表，调用 max 得 20 日最高价 hh20；取最近 20 天的最低价子列表，调用 min 得 20 日最低价 ll20（含头不含尾，i+1 保证包含最新一天）
+    hh60, ll60 = max(h[i - 59:i + 1]), min(l[i - 59:i + 1])  # 同理：切片取最近 60 天，调用 max/min 得到 60 日最高价 hh60、60 日最低价 ll60
+    bias20 = (c[i] / ma20[i] - 1) * 100  # 计算 20 日乖离率（%）=（最新收盘 / 当日 MA20 - 1）* 100，衡量价格偏离 20 日线多远
+    vol5 = sum(v[i - 4:i + 1]) / 5  # 切片取最近 5 天成交量，调用内置 sum 求和后除以 5，得 5 日均量
+    vol20 = sum(v[i - 19:i + 1]) / 20  # 切片取最近 20 天成交量，求和后除以 20，得 20 日均量
+    vr = vol5 / vol20 if vol20 else 1.0  # 量比 vr = 5 日均量 / 20 日均量；Python 中数字 0 等同 False，所以 `if vol20 else 1.0` 意为“若 vol20 为 0 就取 1.0”，避免除以 0（类似 Java 的 vol20 != 0 ? vol5/vol20 : 1.0）
+    atr_pct = a14[i] / c[i] * 100  # ATR 占股价的百分比（当日波动率百分比）
+    recent = rets[-20:]  # 切片用负数下标：-20 表示倒数第 20 个元素，rets[-20:] 取收益率列表最后 20 个（类似 Java 的 subList(size-20, size)）
+    mean20 = sum(recent) / 20  # 调用 sum 求最近 20 个日收益率之和再除以 20，得均值
+    ann_vol = math.sqrt(sum((x - mean20) ** 2 for x in recent) / 20) * math.sqrt(244) * 100  # 计算年化波动率（%）：先对最近 20 个收益率用生成器表达式求 (x-均值)^2 之和并除以 20 得方差，调用 math.sqrt 开方得日标准差；再乘 math.sqrt(244)（一年约 244 个交易日的开方）做年化；最后乘 100 转成百分比
+    dd60 = (hh60 - c[i]) / hh60 * 100  # 60 日回撤幅度（%）=（60 日最高价 - 最新收盘）/ 60 日最高价 * 100
+    ma20_slope = (ma20[i] / ma20[i - 5] - 1) * 100  # MA20 斜率：比较当前 MA20 与 5 天前 MA20，算变化百分比（衡量 20 日线是否向上）
+    up_vol = sum(v[k] for k in range(i - 19, i + 1) if c[k] > c[k - 1])  # 生成器表达式：遍历最近 20 天（range 从 i-19 到 i），用 if 只保留“今日收盘 > 昨日收盘”（上涨日）的 k，调用 sum 累加这些天的成交量 v[k]，得上涨日成交量之和
+    dn_vol = sum(v[k] for k in range(i - 19, i + 1) if c[k] < c[k - 1]) or 1e-9  # 同理只保留“今日收盘 < 昨日收盘”（下跌日）的成交量求和；`or 1e-9` 是 Python 的短路取值技巧：左边求和若为 0（视为假），就取右边 1e-9 这个极小正数，防止后面除零（类似 Java 的 x == 0 ? 1e-9 : x）
+    updn = up_vol / dn_vol  # 上涨日成交量 / 下跌日成交量，用来衡量资金是偏流入还是偏流出
+
+    # ---------- 五因子 ----------  # 分隔注释：下面计算五个 0~100 分的评分因子（趋势、动量、时机、量能、风险）
     trend = 26 * (c[i] > ma20[i]) + 24 * (c[i] > ma60[i]) + 20 * (ma20[i] > ma60[i]) \
         + 16 * (ma20_slope > 0) + (14 if ma5[i] > ma10[i] > ma20[i] else (7 if ma5[i] > ma20[i] else 0))
-    trend = _clamp(trend)
+    # ↑ 趋势因子打分（上两行是同一句语句）：
+    #   - 行尾的 \ 是“续行符”，表示下一行紧接着本行；Python 也可以像后面那样用外层括号自动跨行，这里原代码用的是反斜杠；
+    #   - Python 里布尔值 True/False 参与算术运算时会被当作 1/0 使用（类似 Java 写 (cond ? 1 : 0)），所以 26*(c[i] > ma20[i]) 就是“收盘站上 MA20 得 26 分”；
+    #   - 各项：站上 MA20 得 26 分 + 站上 MA60 得 24 分 + MA20 在 MA60 之上得 20 分 + MA20 斜率向上（>0）得 16 分；
+    #   - 最后一项是嵌套三元表达式：若 MA5 > MA10 > MA20（Python 支持连续比较 a > b > c，等价于 Java 的 a > b && b > c）得 14 分；否则若 MA5 > MA20 得 7 分；否则得 0 分
+    trend = _clamp(trend)  # 调用 _clamp 函数（实参 trend = 刚算出的趋势分；下界/上界用默认 0.0/100.0）把分数限制在 0~100
 
     momentum = _clamp(50 + _clamp(ret(20) * 2.2, -32, 32)
                       + (12 if hist[i] > hist[i - 1] else -8) + (8 if dif[i] > 0 else -4))
+    # ↑ 动量因子打分（两行是同一句语句，因为外层有左括号 (，Python 允许在括号内自动换行，无需反斜杠）：
+    #   - 基准 50 分；
+    #   - 调用嵌套函数 ret(20)（实参 20 = 回看 20 个交易日）得 20 日涨幅；乘 2.2 后调用内层 _clamp(值, -32, 32)（实参：第一个是待限幅的值，第二、三个分别是下界 -32 和上界 32）限制贡献在 ±32 分；
+    #   - MACD 柱 hist 比前一天放大则 +12 分，缩小则 -8 分（三元表达式）；
+    #   - DIF 在零轴上方（>0）则 +8 分，否则 -4 分；
+    #   - 最后外层 _clamp（实参为整个加法表达式的结果）把总分限制在 0~100
 
-    rsi_s = _clamp(100 - abs(r14[i] - 55) * 3.2)
-    bias_s = _clamp(100 - max(0, abs(bias20) - 1.5) * 22)
-    timing = _clamp(0.5 * rsi_s + 0.5 * bias_s)
+    rsi_s = _clamp(100 - abs(r14[i] - 55) * 3.2)  # 时机因子之一（RSI 得分）：调用 abs 取绝对值（类似 Math.abs）；今日 RSI 偏离 55（中性偏强位置）每 1 点扣 3.2 分；调用 _clamp（实参为算式结果）限制在 0~100
+    bias_s = _clamp(100 - max(0, abs(bias20) - 1.5) * 22)  # 时机因子之二（乖离得分）：调用 max 与 abs，乖离率绝对值超出 1.5% 的部分每 1% 扣 22 分（max(0, ...) 保证超出部分不会为负）；调用 _clamp 限制在 0~100
+    timing = _clamp(0.5 * rsi_s + 0.5 * bias_s)  # 时机因子 = RSI 得分与乖离得分各占 50% 的加权平均；调用 _clamp（实参为该加权平均）限制在 0~100
 
-    volume = _clamp(50 + 38 * _clamp(vr - 1, -0.9, 0.9) + 12 * _clamp(math.log(updn), -1, 1))
+    volume = _clamp(50 + 38 * _clamp(vr - 1, -0.9, 0.9) + 12 * _clamp(math.log(updn), -1, 1))  # 量能因子打分：基准 50 分；量比 vr 超出 1 的部分先调用 _clamp（实参：vr-1 为待限值，-0.9 / 0.9 为下界/上界）再乘 38；再加上涨跌量比 updn 的自然对数（调用 math.log，类似 Math.log）经 _clamp（实参：对数结果，下界 -1，上界 1）限幅后乘 12；最外层 _clamp（实参为整个算式）限到 0~100
 
     risk = _clamp(100 - _clamp(atr_pct * 7, 0, 42) - _clamp(dd60 * 1.1, 0, 28)
                   - _clamp(ann_vol - 22, 0, 34) * 0.7)
+    # ↑ 风险因子打分（波动越大得分越低，两行是同一句语句，靠外层括号自动换行）：从 100 分起逐项扣分——
+    #   扣分 1：ATR 百分比 * 7 后调用 _clamp（实参：atr_pct*7 为待限值，0 为下界，42 为上界）最多扣 42；
+    #   扣分 2：60 日回撤 * 1.1 后调用 _clamp（实参：dd60*1.1，0，28）最多扣 28；
+    #   扣分 3：(年化波动率 - 22) 调用 _clamp（实参：ann_vol-22，0，34）限幅后乘 0.7，最多扣 23.8；
+    #   最后外层 _clamp（实参为整个扣分后的结果）把风险分限制在 0~100
 
     total = (FACTOR_WEIGHT["trend"] * trend + FACTOR_WEIGHT["momentum"] * momentum
              + FACTOR_WEIGHT["timing"] * timing + FACTOR_WEIGHT["volume"] * volume
-             + FACTOR_WEIGHT["risk"] * risk)
+             + FACTOR_WEIGHT["risk"] * risk)  # 综合总分（三行同一句语句）：用方括号从权重字典 FACTOR_WEIGHT 中按名取值（类似 Java 的 Map.get("trend")），分别乘以五个因子得分再相加，即加权平均分（满分 100）
 
-    # ---------- 信号 ----------
-    sig = []
+    # ---------- 信号 ----------  # 分隔注释：下面根据各指标生成买卖信号列表
+    sig = []  # 信号列表，先创建空列表（类似 new ArrayList<...>()）；每个元素是 (方向, 说明文字) 的二元组
 
-    def cross(a, b, k):
-        if i - k - 1 < 0:
-            return False
-        if None in (a[i - k], b[i - k], a[i - k - 1], b[i - k - 1]):
-            return False
-        return True
+    def cross(a, b, k):  # 嵌套辅助函数 cross：判断两条指标线 a、b 在“k 天前”是否可用于比较（下标不越界、且值不为空），返回 True/False
+        if i - k - 1 < 0:  # 若再往前一天的下标 i-k-1 小于 0（越界）
+            return False  # 返回 False，表示无法判断
+        if None in (a[i - k], b[i - k], a[i - k - 1], b[i - k - 1]):  # 把这四个待比较的值放进一个元组，用 in 运算符判断 None 是否在其中（类似 Java 的 Arrays.asList(...).contains(null)），即任一指标当日或前一日为空
+            return False  # 有 None（null）就返回 False（早期均线还没算出来）
+        return True  # 都没问题则返回 True，表示可以安全比较
 
-    for k in (1, 2):
-        if cross(ma5, ma20, k) and ma5[i - k] > ma20[i - k] and ma5[i - k - 1] <= ma20[i - k - 1]:
-            sig.append(("多", "MA5 上穿 MA20（短线金叉）"))
-            break
-        if cross(ma5, ma20, k) and ma5[i - k] < ma20[i - k] and ma5[i - k - 1] >= ma20[i - k - 1]:
-            sig.append(("空", "MA5 下穿 MA20（短线死叉）"))
-            break
-    for k in (1, 2):
-        if cross(dif, dea, k) and dif[i - k] > dea[i - k] and dif[i - k - 1] <= dea[i - k - 1]:
-            sig.append(("多", "MACD 金叉" + ("（零轴上方）" if dif[i - k] > 0 else "（零轴下方，弱信号）")))
-            break
-        if cross(dif, dea, k) and dif[i - k] < dea[i - k] and dif[i - k - 1] >= dea[i - k - 1]:
-            sig.append(("空", "MACD 死叉"))
-            break
-    if c[i] > ma60[i] and ma20[i] > ma60[i]:
-        sig.append(("多", "多头排列：价格 / MA20 / MA60 依次向上"))
-    if c[i] < ma60[i] and ma20[i] < ma60[i]:
-        sig.append(("空", "空头排列：价格位于 MA60 下方且 MA20 下穿 MA60"))
-    if c[i] >= hh20 * 0.998:
-        sig.append(("多", "创 20 日新高，趋势加速"))
-    if c[i] >= hh60 * 0.998:
-        sig.append(("多", "创 60 日新高"))
-    if c[i] <= ll20 * 1.002:
-        sig.append(("空", "创 20 日新低"))
-    if vr > 1.5:
-        sig.append(("多", "成交量放大：5 日均量为 20 日均量的 %.2f 倍" % vr))
-    elif vr < 0.7:
-        sig.append(("中", "缩量整理：5 日均量仅为 20 日均量的 %.2f 倍" % vr))
-    if r14[i] >= 75:
-        sig.append(("空", "RSI14 = %.1f，进入超买区" % r14[i]))
-    elif r14[i] <= 30:
-        sig.append(("多", "RSI14 = %.1f，进入超卖区，存在反弹动能" % r14[i]))
-    else:
-        sig.append(("中", "RSI14 = %.1f，处于中性区间" % r14[i]))
-    if J[i] > 100:
-        sig.append(("空", "KDJ 的 J 值 %.1f > 100，短线过热" % J[i]))
-    if K[i] < 20 and K[i] > D[i]:
-        sig.append(("多", "KDJ 低位金叉"))
-    if abs(bias20) <= 2:
-        sig.append(("多", "价格贴近 MA20（乖离率 %+.2f%%），回踩位介入成本低" % bias20))
-    elif bias20 > 8:
-        sig.append(("空", "乖离率 %+.2f%%，明显偏离 MA20，追高风险大" % bias20))
-    if math.log(updn) > 0.25:
-        sig.append(("多", "近 20 日上涨日成交额显著大于下跌日，资金偏流入"))
-    elif math.log(updn) < -0.25:
-        sig.append(("空", "近 20 日下跌日成交额大于上涨日，抛压偏重"))
+    for k in (1, 2):  # 遍历元组 (1, 2)，即分别检查 1 天前、2 天前是否发生均线交叉（允许信号略滞后一点）
+        if cross(ma5, ma20, k) and ma5[i - k] > ma20[i - k] and ma5[i - k - 1] <= ma20[i - k - 1]:  # 调用 cross 函数（实参：a = ma5 即 5 日均线列表，b = ma20 即 20 日均线列表，k = 回看天数）判断数据有效；再用 and（等价于 Java 的 &&）判断：k 天前 MA5 已站上 MA20，而再前一天还在下方或相等 → 金叉
+            sig.append(("多", "MA5 上穿 MA20（短线金叉）"))  # 调用列表 append 方法追加一个元组（实参是二元组：方向 "多" 表示看涨，第二项是中文说明文字）
+            break  # break 与 Java 相同：找到信号后跳出这个 for 循环，避免重复添加
+        if cross(ma5, ma20, k) and ma5[i - k] < ma20[i - k] and ma5[i - k - 1] >= ma20[i - k - 1]:  # 再次调用 cross 判断数据有效，且 k 天前 MA5 在 MA20 下方、前一天还在上方或相等 → 死叉
+            sig.append(("空", "MA5 下穿 MA20（短线死叉）"))  # 追加看跌信号（"空"）
+            break  # 找到即跳出循环
+    for k in (1, 2):  # 再检查 MACD 的 DIF 与 DEA 在 1 天前、2 天前是否交叉
+        if cross(dif, dea, k) and dif[i - k] > dea[i - k] and dif[i - k - 1] <= dea[i - k - 1]:  # 调用 cross 函数（实参：a = dif 即 DIF 快线列表，b = dea 即 DEA 慢线列表，k = 回看天数）判断有效；且 DIF 上穿 DEA → 金叉
+            sig.append(("多", "MACD 金叉" + ("（零轴上方）" if dif[i - k] > 0 else "（零轴下方，弱信号）")))  # 追加看涨信号；字符串用 + 拼接（与 Java 相同），括号里的三元表达式根据 DIF 是否大于 0（零轴上方=强势）选择附加文字
+            break  # 找到即跳出循环
+        if cross(dif, dea, k) and dif[i - k] < dea[i - k] and dif[i - k - 1] >= dea[i - k - 1]:  # 调用 cross 判断有效，且 DIF 下穿 DEA → 死叉
+            sig.append(("空", "MACD 死叉"))  # 追加看跌信号
+            break  # 找到即跳出循环
+    if c[i] > ma60[i] and ma20[i] > ma60[i]:  # 若最新收盘在 MA60 上方，且 MA20 也在 MA60 上方 → 多头排列
+        sig.append(("多", "多头排列：价格 / MA20 / MA60 依次向上"))  # 追加看涨信号
+    if c[i] < ma60[i] and ma20[i] < ma60[i]:  # 若最新收盘在 MA60 下方，且 MA20 也在 MA60 下方 → 空头排列
+        sig.append(("空", "空头排列：价格位于 MA60 下方且 MA20 下穿 MA60"))  # 追加看跌信号
+    if c[i] >= hh20 * 0.998:  # 若最新收盘达到 20 日最高价的 99.8% 及以上（留一点容差）→ 视为创 20 日新高
+        sig.append(("多", "创 20 日新高，趋势加速"))  # 追加看涨信号
+    if c[i] >= hh60 * 0.998:  # 若最新收盘达到 60 日最高价的 99.8% 及以上 → 创 60 日新高
+        sig.append(("多", "创 60 日新高"))  # 追加看涨信号
+    if c[i] <= ll20 * 1.002:  # 若最新收盘低到 20 日最低价的 100.2% 及以内 → 创 20 日新低
+        sig.append(("空", "创 20 日新低"))  # 追加看跌信号
+    if vr > 1.5:  # 若量比 > 1.5 → 明显放量
+        sig.append(("多", "成交量放大：5 日均量为 20 日均量的 %.2f 倍" % vr))  # 追加看涨信号；`"格式串" % 变量` 是 Python 的旧式字符串格式化（类似 Java 的 String.format("...%.2f...", vr)），%.2f 表示保留 2 位小数，% vr 表示把 vr 的值填进去
+    elif vr < 0.7:  # elif 相当于 Java 的 else if：否则若量比 < 0.7 → 缩量
+        sig.append(("中", "缩量整理：5 日均量仅为 20 日均量的 %.2f 倍" % vr))  # 追加中性信号（"中"），同样用 % 格式化填入量比
+    if r14[i] >= 75:  # 若今日 RSI >= 75 → 超买区
+        sig.append(("空", "RSI14 = %.1f，进入超买区" % r14[i]))  # 追加看跌信号；%.1f 保留 1 位小数，% r14[i] 把 RSI 值填进占位符
+    elif r14[i] <= 30:  # 否则若今日 RSI <= 30 → 超卖区
+        sig.append(("多", "RSI14 = %.1f，进入超卖区，存在反弹动能" % r14[i]))  # 追加看涨信号，同样格式化填入 RSI
+    else:  # else 与 Java 相同：其余情况（30 < RSI < 75）
+        sig.append(("中", "RSI14 = %.1f，处于中性区间" % r14[i]))  # 追加中性信号
+    if J[i] > 100:  # 若 KDJ 的 J 值 > 100 → 短线过热
+        sig.append(("空", "KDJ 的 J 值 %.1f > 100，短线过热" % J[i]))  # 追加看跌信号，格式化填入 J 值
+    if K[i] < 20 and K[i] > D[i]:  # 若 K 值处于 20 以下低位、且 K 在 D 上方（低位金叉）
+        sig.append(("多", "KDJ 低位金叉"))  # 追加看涨信号
+    if abs(bias20) <= 2:  # 调用 abs 取乖离率绝对值，若 <= 2% → 价格贴近 20 日线
+        sig.append(("多", "价格贴近 MA20（乖离率 %+.2f%%），回踩位介入成本低" % bias20))  # 追加看涨信号；%+.2f 表示“带正负号、保留 2 位小数”，%% 用于输出一个字面百分号（转义写法，与 Java 的 %% 相同），% bias20 把乖离率填入
+    elif bias20 > 8:  # 否则若乖离率 > 8% → 明显偏离 20 日线
+        sig.append(("空", "乖离率 %+.2f%%，明显偏离 MA20，追高风险大" % bias20))  # 追加看跌信号，同样格式化填入乖离率
+    if math.log(updn) > 0.25:  # 调用 math.log 求涨跌量比的对数，若 > 0.25（上涨日量能明显大于下跌日）
+        sig.append(("多", "近 20 日上涨日成交额显著大于下跌日，资金偏流入"))  # 追加看涨信号
+    elif math.log(updn) < -0.25:  # 否则若该对数 < -0.25（下跌日量能明显大于上涨日）
+        sig.append(("空", "近 20 日下跌日成交额大于上涨日，抛压偏重"))  # 追加看跌信号
 
-    # ---------- 交易计划 ----------
-    stop = max(ma20[i] - 1.2 * a14[i], ll20)
-    stop = min(stop, c[i] - 1.5 * a14[i])
-    stop = max(min(stop, c[i] * 0.975), c[i] * 0.92)
-    target = c[i] + 2 * (c[i] - stop)
+    # ---------- 交易计划 ----------  # 分隔注释：下面根据 ATR 与关键价位计算止损价、目标价
+    stop = max(ma20[i] - 1.2 * a14[i], ll20)  # 止损价第 1 步：调用 max（实参：MA20 下方 1.2 倍 ATR 的位置，20 日最低价 ll20）取两者中较高者，作为初始止损，避免止损放得太低
+    stop = min(stop, c[i] - 1.5 * a14[i])  # 止损价第 2 步：调用 min（实参：上一步的 stop，收盘价 - 1.5 倍 ATR）取较小值，把止损位往现价方向拉近，控制单笔最大亏损
+    stop = max(min(stop, c[i] * 0.975), c[i] * 0.92)  # 止损价第 3 步（嵌套调用）：先 min(stop, 收盘*0.975) 使止损不高于“现价 -2.5%”，再 max(..., 收盘*0.92) 使止损不低于“现价 -8%”，即止损被夹在 -2.5% ~ -8% 范围内
+    target = c[i] + 2 * (c[i] - stop)  # 目标价：按 2:1 的盈亏比设定，目标价 = 现价 + 2 *（现价 - 止损价）
 
-    # ---------- 简易双均线回测（样本内） ----------
-    cash, hold, eq, fee = 1.0, 0.0, [], 0.0003
-    for k in range(20, n):
-        if ma5[k] and ma20[k]:
-            if ma5[k] > ma20[k] and hold == 0:
-                hold, cash = cash / c[k] * (1 - fee), 0.0
-            elif ma5[k] < ma20[k] and hold > 0:
-                cash, hold = hold * c[k] * (1 - fee), 0.0
-        eq.append(cash + hold * c[k])
+    # ---------- 简易双均线回测（样本内） ----------  # 分隔注释：下面用 MA5 与 MA20 的金叉死叉做一次简单回测，记录净值曲线
+    cash, hold, eq, fee = 1.0, 0.0, [], 0.0003  # 同时初始化 4 个变量：cash = 现金（初始 1.0 即 100% 资金），hold = 持仓股数（初始 0.0 表示空仓），eq = 每日净值列表（空列表，用来记录净值曲线），fee = 单边手续费率 0.0003（万分之三）
+    for k in range(20, n):  # 从下标 20 开始遍历到最后一天（前面 MA20 还没值，所以跳过）
+        if ma5[k] and ma20[k]:  # Python 真值判断：非 None 的浮点数为真，None 为假；相当于检查两条均线当日都已有有效数值（类似 Java 的 a != null && b != null）
+            if ma5[k] > ma20[k] and hold == 0:  # 若 MA5 在 MA20 上方（金叉状态）且当前空仓（hold == 0）
+                hold, cash = cash / c[k] * (1 - fee), 0.0  # 同时赋值（先算右边再一起赋给左边，避免中间值被覆盖）：满仓买入，持仓股数 = 现金 / 当日收盘价 * (1 - 手续费)，现金归 0
+            elif ma5[k] < ma20[k] and hold > 0:  # 否则若 MA5 在 MA20 下方（死叉状态）且当前有持仓（hold > 0）
+                cash, hold = hold * c[k] * (1 - fee), 0.0  # 同时赋值：全部卖出，现金 = 持仓股数 * 当日收盘价 * (1 - 手续费)，持仓归 0
+        eq.append(cash + hold * c[k])  # 无论当天是否交易，都把“现金 + 持仓市值（持仓股数 * 当日收盘价）”的当日净值追加进净值列表 eq
 
-    return {
-        "code": code, "name": name, "sector": sector,
-        "dates": dates,
-        "ohlc": [[o[k], c[k], l[k], h[k]] for k in range(n)],
-        "vol": [round(v[k] / 1e4, 2) for k in range(n)],
-        "ma5": [_r2(x) for x in ma5], "ma10": [_r2(x) for x in ma10],
-        "ma20": [_r2(x) for x in ma20], "ma60": [_r2(x) for x in ma60],
-        "boll_up": [_r2(None if sd20[k] is None else ma20[k] + 2 * sd20[k]) for k in range(n)],
-        "boll_dn": [_r2(None if sd20[k] is None else ma20[k] - 2 * sd20[k]) for k in range(n)],
-        "dif": [_r2(x, 3) for x in dif], "dea": [_r2(x, 3) for x in dea], "hist": [_r2(x, 3) for x in hist],
-        "last": {
-            "date": dates[i], "close": _r2(c[i]),
-            "chg": _r2((c[i] / c[i - 1] - 1) * 100), "amp": _r2((h[i] - l[i]) / c[i - 1] * 100),
-            "open": _r2(o[i]), "high": _r2(h[i]), "low": _r2(l[i]),
-            "ma5": _r2(ma5[i]), "ma10": _r2(ma10[i]), "ma20": _r2(ma20[i]), "ma60": _r2(ma60[i]),
-            "dif": _r2(dif[i], 3), "dea": _r2(dea[i], 3), "hist": _r2(hist[i], 3),
-            "rsi": _r2(r14[i], 1), "k": _r2(K[i], 1), "d": _r2(D[i], 1), "j": _r2(J[i], 1),
-            "boll_up": _r2(None if sd20[i] is None else ma20[i] + 2 * sd20[i]),
-            "boll_dn": _r2(None if sd20[i] is None else ma20[i] - 2 * sd20[i]),
-            "atr": _r2(a14[i]), "atr_pct": _r2(atr_pct), "ann_vol": _r2(ann_vol),
-            "dd60": _r2(dd60), "bias20": _r2(bias20), "vr": _r2(vr),
-            "ret5": _r2(ret(5)), "ret20": _r2(ret(20)), "ret60": _r2(ret(60)),
-            "hh20": _r2(hh20), "ll20": _r2(ll20), "hh60": _r2(hh60), "ll60": _r2(ll60),
-            "updn_vol_ratio": _r2(updn),
-        },
-        "score": {
-            "total": _r2(total, 1), "trend": _r2(trend, 1), "momentum": _r2(momentum, 1),
-            "timing": _r2(timing, 1), "volume": _r2(volume, 1), "risk": _r2(risk, 1),
-        },
-        "signals": [{"dir": a, "text": b} for a, b in sig],
-        "plan": {
-            "candidate": total >= 55,
-            "lot_cost": round(c[i] * 100, 0),
-            "entry_low": round(c[i] - 0.6 * a14[i], 2),
-            "entry_high": round(c[i] + 0.3 * a14[i], 2),
-            "stop": round(stop, 2), "stop_pct": round((stop / c[i] - 1) * 100, 2),
-            "target": round(target, 2), "target_pct": round((target / c[i] - 1) * 100, 2),
-            "rr": round((target - c[i]) / (c[i] - stop), 2),
-        },
-        "grade": "买入" if total >= 72 else ("观察" if total >= 55 else "回避"),
-        "backtest": {"strat": _r2((eq[-1] - 1) * 100 if eq else 0), "bh": _r2((c[i] / c[20] - 1) * 100), "days": n - 20},
-    }
+    return {  # return 返回一个大的字典（dict，花括号 {} 包裹键值对，类似 Java 的 HashMap / Map，也类似 JSON 对象）；下面逐项说明每个键
+        "code": code, "name": name, "sector": sector,  # 股票代码、名称、所属板块，原样返回
+        "dates": dates,  # 日期序列，原样返回
+        "ohlc": [[o[k], c[k], l[k], h[k]] for k in range(n)],  # 列表推导式嵌套：对每一天 k 生成一个 4 元素列表 [开盘, 收盘, 最低, 最高]（K 线图常用的 O-C-L-H 顺序），整体是二维列表（类似 Java 的 List<List<Double>>）
+        "vol": [round(v[k] / 1e4, 2) for k in range(n)],  # 列表推导式：把每天的成交量除以 1e4（即 10000，换算成“万”单位），再调用内置 round(值, 2) 四舍五入保留 2 位小数
+        "ma5": [_r2(x) for x in ma5], "ma10": [_r2(x) for x in ma10],  # 列表推导式：对 ma5、ma10 的每个元素 x 调用 _r2 函数（实参 x = 当前元素，n 用默认 2）保留两位小数并处理 None
+        "ma20": [_r2(x) for x in ma20], "ma60": [_r2(x) for x in ma60],  # 同上：对 ma20、ma60 每个元素调用 _r2 保留两位小数
+        "boll_up": [_r2(None if sd20[k] is None else ma20[k] + 2 * sd20[k]) for k in range(n)],  # 布林带上轨序列：对每天 k，三元表达式先判断标准差 sd20[k] 是否为 None，是则把 None 传给 _r2（_r2 遇 None 直接返回 None），否则传“MA20 + 2 倍标准差”给 _r2 四舍五入
+        "boll_dn": [_r2(None if sd20[k] is None else ma20[k] - 2 * sd20[k]) for k in range(n)],  # 布林带下轨序列：逻辑同上，改为“MA20 - 2 倍标准差”
+        "dif": [_r2(x, 3) for x in dif], "dea": [_r2(x, 3) for x in dea], "hist": [_r2(x, 3) for x in hist],  # 对 DIF、DEA、MACD 柱序列每个元素 x 调用 _r2（实参：x = 当前元素，3 = 保留 3 位小数）四舍五入
+        "last": {  # "last" 是“最新交易日快照”子字典（字典里再嵌套字典）
+            "date": dates[i], "close": _r2(c[i]),  # 最新日期、最新收盘价（调用 _r2 保留默认 2 位小数）
+            "chg": _r2((c[i] / c[i - 1] - 1) * 100), "amp": _r2((h[i] - l[i]) / c[i - 1] * 100),  # 涨跌幅（%）= (今收/昨收 - 1)*100；振幅（%）= (今高 - 今低)/昨收*100；都调用 _r2 保留两位小数
+            "open": _r2(o[i]), "high": _r2(h[i]), "low": _r2(l[i]),  # 最新一天的开盘价、最高价、最低价（各调用 _r2）
+            "ma5": _r2(ma5[i]), "ma10": _r2(ma10[i]), "ma20": _r2(ma20[i]), "ma60": _r2(ma60[i]),  # 最新一天的 5/10/20/60 日均线值
+            "dif": _r2(dif[i], 3), "dea": _r2(dea[i], 3), "hist": _r2(hist[i], 3),  # 最新一天的 DIF、DEA、MACD 柱值（调用 _r2 保留 3 位小数）
+            "rsi": _r2(r14[i], 1), "k": _r2(K[i], 1), "d": _r2(D[i], 1), "j": _r2(J[i], 1),  # 最新一天的 RSI、K、D、J 值（调用 _r2 保留 1 位小数）
+            "boll_up": _r2(None if sd20[i] is None else ma20[i] + 2 * sd20[i]),  # 最新一天的布林上轨（先判空再计算，最后调用 _r2）
+            "boll_dn": _r2(None if sd20[i] is None else ma20[i] - 2 * sd20[i]),  # 最新一天的布林下轨
+            "atr": _r2(a14[i]), "atr_pct": _r2(atr_pct), "ann_vol": _r2(ann_vol),  # 最新一天的 ATR、ATR 百分比、年化波动率（均调用 _r2 保留两位小数）
+            "dd60": _r2(dd60), "bias20": _r2(bias20), "vr": _r2(vr),  # 60 日回撤%、20 日乖离率%、量比（均调用 _r2）
+            "ret5": _r2(ret(5)), "ret20": _r2(ret(20)), "ret60": _r2(ret(60)),  # 调用嵌套函数 ret 分别计算 5 日、20 日、60 日涨跌幅（实参 5/20/60 = 回看天数），再调用 _r2 保留两位小数
+            "hh20": _r2(hh20), "ll20": _r2(ll20), "hh60": _r2(hh60), "ll60": _r2(ll60),  # 20 日最高/最低价、60 日最高/最低价（均调用 _r2）
+            "updn_vol_ratio": _r2(updn),  # 上涨日与下跌日成交量之比（调用 _r2）
+        },  # "last" 子字典结束
+        "score": {  # "score" 是五因子评分快照子字典
+            "total": _r2(total, 1), "trend": _r2(trend, 1), "momentum": _r2(momentum, 1),  # 总分、趋势分、动量分（调用 _r2 保留 1 位小数）
+            "timing": _r2(timing, 1), "volume": _r2(volume, 1), "risk": _r2(risk, 1),  # 时机分、量能分、风险分（均调用 _r2 保留 1 位小数）
+        },  # "score" 子字典结束
+        "signals": [{"dir": a, "text": b} for a, b in sig],  # 列表推导式：把信号列表 sig 中每个 (方向, 说明) 二元组 a,b 转成字典 {"dir": 方向, "text": 说明}，得到“信号字典的列表”
+        "plan": {  # "plan" 是交易计划子字典
+            "candidate": total >= 55,  # 是否为候选买入标的：总分 >= 55 得到布尔值 True/False
+            "lot_cost": round(c[i] * 100, 0),  # 买入一手（100 股）所需资金 ≈ 最新收盘价 * 100，调用 round(值, 0) 保留 0 位小数（即取整）
+            "entry_low": round(c[i] - 0.6 * a14[i], 2),  # 建议买入区间下限 = 收盘价 - 0.6 倍 ATR，调用 round 保留 2 位小数
+            "entry_high": round(c[i] + 0.3 * a14[i], 2),  # 建议买入区间上限 = 收盘价 + 0.3 倍 ATR，调用 round 保留 2 位小数
+            "stop": round(stop, 2), "stop_pct": round((stop / c[i] - 1) * 100, 2),  # 止损价（保留 2 位小数）、止损幅度百分比 = (止损价/现价 - 1)*100（保留 2 位小数）
+            "target": round(target, 2), "target_pct": round((target / c[i] - 1) * 100, 2),  # 目标价（保留 2 位小数）、目标涨幅百分比 = (目标价/现价 - 1)*100（保留 2 位小数）
+            "rr": round((target - c[i]) / (c[i] - stop), 2),  # 盈亏比（Reward/Risk）=（目标价 - 现价）/（现价 - 止损价），调用 round 保留 2 位小数
+        },  # "plan" 子字典结束
+        "grade": "买入" if total >= 72 else ("观察" if total >= 55 else "回避"),  # 评级（嵌套三元表达式）：总分 >= 72 为 "买入"；否则总分 >= 55 为 "观察"；否则（< 55）为 "回避"。等价于 Java 的 total >= 72 ? "买入" : (total >= 55 ? "观察" : "回避")
+        "backtest": {"strat": _r2((eq[-1] - 1) * 100 if eq else 0), "bh": _r2((c[i] / c[20] - 1) * 100), "days": n - 20},  # 回测结果子字典：
+        #   - "strat" = 策略收益率（%）：eq[-1] 用负下标取净值列表最后一个元素（最后一个净值），若 eq 非空（真）则 (末净值 - 1)*100，否则取 0（三元表达式），再调用 _r2 保留两位小数；
+        #   - "bh" = 买入持有（Buy & Hold）收益率（%）= (最后一天收盘/第 20 天收盘 - 1)*100，调用 _r2；
+        #   - "days" = 回测天数 = n - 20
+    }  # 返回的大字典结束
